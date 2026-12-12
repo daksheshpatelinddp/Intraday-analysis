@@ -37,6 +37,7 @@ tr:last-child td{border-bottom:0}
 .rk{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;padding:0 16px 12px}.rk section{background:var(--pn);border:1px solid var(--bd);border-radius:8px;overflow:hidden}.rk h2{font-size:13px;margin:0;padding:8px 12px;border-bottom:1px solid var(--bd)}.rk button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;font:inherit;color:var(--tx);border:0;border-bottom:1px solid var(--bd);padding:7px 12px;cursor:pointer;background:var(--pn);text-align:left}.rk button:last-child{border-bottom:0}.rk button:hover{background:var(--bg)}.rk .t{font-variant-numeric:tabular-nums;font-weight:600;padding:1px 8px;border-radius:4px}
 .sb{margin:0 16px 8px;padding:8px 12px;background:var(--pn);border:1px solid var(--bd);border-radius:8px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
 .rk small{display:block;margin-top:2px}
+#mv{grid-template-columns:1fr}#mv section{overflow-x:auto}#mv .chip{width:auto;display:inline-block;border:1px solid var(--bd);border-radius:16px;padding:5px 11px}#mv .chip[aria-pressed="true"]{background:var(--ac);border-color:var(--ac);color:#fff}
 #un{flex-wrap:nowrap;overflow-x:auto}#un .chip{white-space:nowrap}
 .sec{color:var(--mu);font-size:12px}
 </style></head><body>
@@ -45,8 +46,9 @@ tr:last-child td{border-bottom:0}
 <div class="sb" id="ib" style="display:none"></div>
 <div class="bar" id="un"></div>
 <div class="rk" id="rk"></div>
+<div class="rk" id="mv" style="display:none"></div>
 <div class="bar">
-<div class="tabs"><button data-v="sectors" aria-pressed="true">Sectors</button> <button data-v="stocks" aria-pressed="false">Stocks</button> <button data-v="indices" aria-pressed="false">Indices</button></div>
+<div class="tabs"><button data-v="sectors" aria-pressed="true">Sectors</button> <button data-v="stocks" aria-pressed="false">Stocks</button> <button data-v="indices" aria-pressed="false">Indices</button> <button data-v="movers" aria-pressed="false">Movers</button></div>
 <select id="sec" aria-label="Sector"></select>
 <label class="note" id="fl" style="align-self:center;display:none"><input type="checkbox" id="fno"> F&amp;O stocks only</label>
 <input id="q" placeholder="Symbols, e.g. SBIN, TCS (press /)" aria-label="Search symbols" size="26">
@@ -64,7 +66,7 @@ var D=[];
 S.forEach(function(s){var pc=s[2],gap=g(1.6),op=pc*(1+gap/100),ltp=op*(1+g(2.2)/100),m=g(1);
 var tr=[(ltp/pc-1)*100,m+g(.6),m+g(.4),m*.6+g(.3),m*.3+g(.2),m*.2+g(.15),g(.1)];
 var av=Math.round(500000+r()*8e6),rv=.4+r()*3.2,oi=Math.round(1e6+r()*3e7);
-D.push({sym:s[0],sec:s[1],ltp:ltp,pc:pc,op:op,chg:(ltp/pc-1)*100,fo:(ltp/op-1)*100,gap:gap,tr:tr,vol:Math.round(av*rv),rv:rv,yv:Math.round(av*rv*(1+g(.06))),rv5:rv*(.6+r()*.8),rv15:rv*(.7+r()*.6),oi:oi,oic:g(14),m1:g(8),m3:g(15),m6:g(25),m12:g(40),al:tr.filter(function(x){return x>0}).length})});
+D.push({sym:s[0],sec:s[1],ltp:ltp,pc:pc,op:op,chg:(ltp/pc-1)*100,fo:(ltp/op-1)*100,gap:gap,tr:tr,vol:Math.round(av*rv),rv:rv,yv:Math.round(av*rv*(1+g(.06))),rv5:rv*(.6+r()*.8),rv15:rv*(.7+r()*.6),rvd:rv,oi:oi,oic:g(14),m1:g(8),m3:g(15),m6:g(25),m12:g(40),al:tr.filter(function(x){return x>0}).length})});
 function bu(d){if(d.oic==null)return["No OI data",""];var u=d.chg>=0,o=d.oic>=0;return u&&o?["Long buildup","up"]:!u&&o?["Short buildup","dn"]:u?["Short covering","up"]:["Long unwinding","dn"]}
 function p(v){if(v==null)return"–";return (v>0?"+":"")+v.toFixed(2)+"%"}
 function c(v){return v==null?"":v>=0?"up":"dn"}
@@ -91,14 +93,25 @@ function renderIdx(){document.getElementById("cnt").textContent="";document.getE
 var v=IDX.filter(function(d){return d.vix}),a=IDX.filter(function(d){return !d.vix}).sort(function(x,y){return(y.chg||0)-(x.chg||0)});
 var row=function(d,pin){return'<tr'+(pin?' style="font-weight:600"':' data-n="'+d.n+'" style="cursor:pointer"')+'><td><b>'+d.n+'</b>'+(pin?' <span class="note">volatility</span>':'')+'</td><td class="num">'+d.ltp.toFixed(2)+'</td>'+cell(d.chg)+cell(d.fo)+'<td class="num up">'+(d.adv==null?"–":d.adv)+'</td><td class="num dn">'+(d.dec==null?"–":d.dec)+'</td></tr>'};
 t.innerHTML='<thead><tr><th class="l">Index (tap to open its stocks)</th><th>LTP</th><th>vs prev close</th><th>vs open</th><th>Advancing</th><th>Declining</th></tr></thead><tbody>'+v.map(function(d){return row(d,1)}).join("")+a.map(function(d){return row(d,0)}).join("")+'</tbody>'}
-function render(){document.getElementById("un").style.display=view=="indices"?"none":"";if(view=="indices"){renderIdx();return}
+var MVB="chg";
+function mvT(title,rows){return'<section><h2>'+title+'</h2><table style="min-width:1050px;width:100%"><thead><tr><th class="l">Stock</th><th>LTP</th><th>vs close</th><th>vs open</th><th>3H</th><th>1H</th><th>15m</th><th>5m</th><th>3m</th><th>1m</th><th>RVol 5m</th><th>RVol 15m</th><th>RVol day</th><th>Volume</th></tr></thead><tbody>'+(rows.length?rows.map(function(d){return'<tr data-s="'+d.sym+'" style="cursor:pointer"><td><b>'+d.sym+'</b></td><td class="num">'+d.ltp.toFixed(2)+'</td>'+cell(d.chg)+cell(d.fo)+d.tr.slice(1).map(cell).join("")+rvc(d.rv5)+rvc(d.rv15)+rvc(d.rvd)+'<td class="num">'+k(d.vol)+'</td></tr>'}).join(""):'<tr><td colspan="14" class="l note">No data yet</td></tr>')+'</tbody></table></section>'}
+function renderMv(){document.getElementById("tb").parentNode.style.display="none";document.getElementById("sb").style.display="none";document.getElementById("cnt").textContent=ITNOTE.replace(/^ [–-] /,"");
+var src=typeof ALL!="undefined"&&ALL.length?ALL:D,key=MVB;
+var pool=function(f){return src.filter(function(d){return d[key]!=null&&f(d)})};
+var up=function(a){return a.filter(function(d){return d[key]>0}).sort(function(x,y){return y[key]-x[key]}).slice(0,20)};
+var dn=function(a){return a.filter(function(d){return d[key]<0}).sort(function(x,y){return x[key]-y[key]}).slice(0,20)};
+var fo=pool(function(d){return d.fno}),px=pool(function(d){return d.ltp>20});
+var mv=document.getElementById("mv"),L=[up(fo),dn(fo),up(px),dn(px)],seen={},shown=[];L.forEach(function(a){a.forEach(function(d){if(!seen[d.sym]){seen[d.sym]=1;shown.push(d)}})});idq(shown);
+mv.innerHTML='<div style="grid-column:1/-1"><button class="chip" data-b="chg" aria-pressed="'+(key=="chg")+'">From yesterday’s close</button> <button class="chip" data-b="fo" aria-pressed="'+(key=="fo")+'">From today’s open</button> <span class="note">F&amp;O: '+fo.length+' stocks. Price above ₹20: '+px.length+' stocks (live NSE index lists only). Trends and RVol come from Yahoo (about 15 min behind). Tap a stock to open it.</span></div>'+mvT("F&O: top 20 gainers",L[0])+mvT("F&O: top 20 losers",L[1])+mvT("Price above ₹20: top 20 gainers",L[2])+mvT("Price above ₹20: top 20 losers",L[3])}
+document.getElementById("mv").addEventListener("click",function(e){var b=e.target.closest("button[data-b]");if(b){MVB=b.getAttribute("data-b");render();return}var tr=e.target.closest("tr[data-s]");if(tr)goSym(tr.getAttribute("data-s"))});
+function render(){document.getElementById("un").style.display=view=="indices"||view=="movers"?"none":"";document.getElementById("mv").style.display=view=="movers"?"":"none";if(view=="movers"){renderMv();return}if(view=="indices"){renderIdx();return}
 var q=document.getElementById("q").value.toUpperCase(),sc=se.value,mr=+document.getElementById("rv").value||0,t=document.getElementById("tb");
 if(view=="stocks"){document.getElementById("tb").parentNode.style.display="";
 var qs=q.split(/[ ,]+/).filter(Boolean);var rows=D.filter(function(d){return(!sc||d.sec==sc)&&(!qs.length||qs.some(function(z){return d.sym.indexOf(z)>=0}))&&((d.rv15!=null?d.rv15:d.rv)==null||(d.rv15!=null?d.rv15:d.rv)>=mr)&&(!document.getElementById("fno").checked||d.fno)&&(!pr||pr.f(d))});sb();document.getElementById("cnt").textContent=rows.length+" of "+D.length+" stocks match"+ITNOTE+(pr?" – "+pr.n:"");
 rows.sort(function(a,b){var x=val(a,sk),y=val(b,sk);return typeof x=="string"?sd*-x.localeCompare(y):(y-x)*-sd});idq(rows);
-var cols=[["sym","Symbol",1],["sec","Sector",1],["ltp","LTP"],["chg","vs prev close"],["fo","vs open"],["gap","Gap at open"]].concat(TF.map(function(x,i){return["tf"+i,x]})).concat([["m1","1M"],["m3","3M"],["m6","6M"],["m12","12M"],["al","Aligned"],["vol","Volume"],["yv","Yahoo vol"],["rv5","RVol 5m"],["rv15","RVol 15m"],["oic","OI change"],["oib","OI signal",1]]);
+var cols=[["sym","Symbol",1],["sec","Sector",1],["ltp","LTP"],["chg","vs prev close"],["fo","vs open"],["gap","Gap at open"]].concat(TF.map(function(x,i){return["tf"+i,x]})).concat([["m1","1M"],["m3","3M"],["m6","6M"],["m12","12M"],["al","Aligned"],["vol","Volume"],["yv","Yahoo vol"],["rv5","RVol 5m"],["rv15","RVol 15m"],["rvd","RVol day"],["oic","OI change"],["oib","OI signal",1]]);
 t.innerHTML=head(cols)+"<tbody>"+rows.map(function(d){var b=bu(d);
-return'<tr><td><b>'+d.sym+'</b>'+(d.eod?' <span class="note">EOD</span>':'')+'</td><td class="l sec">'+d.sec+'</td><td class="num">'+d.ltp.toFixed(2)+"</td>"+cell(d.chg)+cell(d.fo)+cell(d.gap)+d.tr.map(cell).join("")+[d.m1,d.m3,d.m6,d.m12].map(cell).join("")+'<td class="num">'+(d.al==null?"–":d.al+"/7")+"</td><td class=\"num\">"+k(d.vol)+"</td>"+yvc(d)+rvc(d.rv5)+rvc(d.rv15)+'<td class="num '+c(d.oic)+'">'+p(d.oic)+'</td><td class="l"><span class="tag '+b[1]+'">'+b[0]+"</span></td></tr>"}).join("")+"</tbody>";
+return'<tr><td><b>'+d.sym+'</b>'+(d.eod?' <span class="note">EOD</span>':'')+'</td><td class="l sec">'+d.sec+'</td><td class="num">'+d.ltp.toFixed(2)+"</td>"+cell(d.chg)+cell(d.fo)+cell(d.gap)+d.tr.map(cell).join("")+[d.m1,d.m3,d.m6,d.m12].map(cell).join("")+'<td class="num">'+(d.al==null?"–":d.al+"/7")+"</td><td class=\"num\">"+k(d.vol)+"</td>"+yvc(d)+rvc(d.rv5)+rvc(d.rv15)+rvc(d.rvd)+'<td class="num '+c(d.oic)+'">'+p(d.oic)+'</td><td class="l"><span class="tag '+b[1]+'">'+b[0]+"</span></td></tr>"}).join("")+"</tbody>";
 }else{
 document.getElementById("cnt").textContent="";document.getElementById("sb").style.display="none";var S2=sectors.map(function(n){var a=D.filter(function(d){return d.sec==n});return{sym:n,n:a.length,chg:avg(a,function(d){return d.chg}),fo:avg(a,function(d){return d.fo}),gap:avg(a,function(d){return d.gap}),tr:TF.map(function(_,i){return avg(a,function(d){return d.tr[i]})}),adv:a.filter(function(d){return d.chg>0}).length,rv:avg(a,function(d){return d.rv}),oic:avg(a,function(d){return d.oic})}});
 S2.sort(function(a,b){var x=val(a,sk),y=val(b,sk);return typeof x=="string"?sd*-x.localeCompare(y):(y-x)*sd*-1});
@@ -134,9 +147,10 @@ var API="https://intraday-analysis.daksheshpatelin.workers.dev/api/market"; /* p
 var q3=0,LIVE=false,ALL=[],ALLN=[],UNI="All",IDXSEL=null;
 var UN=["All","Nifty 50","Nifty Next 50","Nifty 100","F&O","Nifty 500","Midcap 150","Smallcap 250","Microcap 250","Total Market","All NSE"];
 function base(p){return API.replace("/api/market",p)}
-function toD(s){var d={sym:s.sym,sec:s.sec,ltp:s.ltp,pc:s.pc,op:s.op,chg:s.chg,fo:s.fo,gap:s.gap,tr:[s.chg,null,null,null,null,null,null],vol:s.vol,rv:null,oi:s.oi,oic:s.oic,al:null,fno:s.fno,m1:s.m1,m3:null,m6:null,m12:s.m12,ix:s.ix||[],eod:s.eod,yv:null,rv5:null,rv15:null};applyIT(d);return d}
+function toD(s){var d={sym:s.sym,sec:s.sec,ltp:s.ltp,pc:s.pc,op:s.op,chg:s.chg,fo:s.fo,gap:s.gap,tr:[s.chg,null,null,null,null,null,null],vol:s.vol,rv:null,oi:s.oi,oic:s.oic,al:null,fno:s.fno,m1:s.m1,m3:null,m6:null,m12:s.m12,ix:s.ix||[],eod:s.eod,yv:null,rv5:null,rv15:null,rvd:null};applyIT(d);return d}
 function chips(){document.getElementById("un").innerHTML=UN.map(function(u,i){var n=u=="All"?ALL.length:u=="All NSE"?ALLN.length:ALL.filter(function(d){return d.ix.indexOf(u)>=0}).length;return n||u=="All NSE"?'<button class="chip" data-u="'+i+'" aria-pressed="'+(u==UNI&&!IDXSEL)+'">'+u+(n?' <span class="note">'+n+'</span>':'')+'</button>':''}).join("")}
 function fillSec(){sectors.length=0;D.forEach(function(d){if(sectors.indexOf(d.sec)<0)sectors.push(d.sec)});sectors.sort();var cur=se.value;se.innerHTML='<option value="">All sectors</option>'+sectors.map(function(x){return"<option>"+x+"</option>"}).join("");se.value=sectors.indexOf(cur)>=0?cur:""}
+function goSym(s){IDXSEL=null;UNI="All";pr=null;pb();if(ALL.length)applyU(true);se.value="";document.getElementById("q").value=s;window.scrollTo(0,0);document.querySelector('.tabs button[data-v="stocks"]').click()}
 function ibar(){var e=document.getElementById("ib");if(!IDXSEL){e.style.display="none";return}e.style.display="";e.innerHTML='<button class="chip" id="ibk">← All indices</button><b>Index: '+IDXSEL+'</b><span class="note">'+D.length+' stocks</span>'}
 function applyU(q){if(IDXSEL){chips();ibar();return}var src=UNI=="All NSE"?ALLN:ALL;D.length=0;src.forEach(function(d){if(UNI=="All"||UNI=="All NSE"||d.ix.indexOf(UNI)>=0)D.push(d)});fillSec();chips();ibar();if(!q){mkt();render()}}
 async function openIndex(name,quiet){IDXSEL=name;
@@ -175,7 +189,7 @@ mkt();render();
 document.getElementById("fno").addEventListener("change",render);
 document.getElementById("sb").addEventListener("click",function(e){if(e.target.closest("#bk"))document.querySelector('.tabs button[data-v="sectors"]').click()});
 var IT={},itBusy=false,itTimer=null,ASOF=0,RB=0;
-function applyIT(d){var x=IT[d.sym];if(!x||!x.v)return;var v=x.v;d.tr[1]=v.h3;d.tr[2]=v.h1;d.tr[3]=v.m15;d.tr[4]=v.m5;d.tr[5]=v.m3;d.tr[6]=v.m1;d.yv=v.yv!=null?v.yv:null;d.rv5=v.r5!=null?v.r5:null;d.rv15=v.r15!=null?v.r15:null;d.al=d.tr.every(function(z){return z!=null})?d.tr.filter(function(z){return z>0}).length:null}
+function applyIT(d){var x=IT[d.sym];if(!x||!x.v)return;var v=x.v;d.tr[1]=v.h3;d.tr[2]=v.h1;d.tr[3]=v.m15;d.tr[4]=v.m5;d.tr[5]=v.m3;d.tr[6]=v.m1;d.yv=v.yv!=null?v.yv:null;d.rv5=v.r5!=null?v.r5:null;d.rv15=v.r15!=null?v.r15:null;d.rvd=v.rd!=null?v.rd:null;d.al=d.tr.every(function(z){return z!=null})?d.tr.filter(function(z){return z>0}).length:null}
 function idq(rows){if(!API||!rows||itBusy)return;clearTimeout(itTimer);itTimer=setTimeout(function(){runIT(rows)},300)}
 async function runIT(rows){var now=Date.now(),need=rows.filter(function(d){var x=IT[d.sym];return !x||now-x.at>90000}).map(function(d){return d.sym});
 if(!need.length)return;
@@ -184,7 +198,7 @@ itBusy=true;
 try{for(var i=0;i<need.length;i+=20){var b=need.slice(i,i+20);var r=await fetch(base("/api/intraday")+"?symbols="+encodeURIComponent(b.join(",")),{cache:"no-store"});var j=await r.json();if(!r.ok||!j.data)throw new Error(j.error||("status "+r.status));
 b.forEach(function(s){var v=j.data[s];IT[s]={at:Date.now(),v:v||null};if(v&&v.asof>ASOF)ASOF=v.asof;if(v&&v.rb>RB)RB=v.rb})}
 ITNOTE=" – intraday trends from Yahoo, as of "+new Date(ASOF*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+" (about 15 min behind)"+(RB?"; RVol uses the 5-min bar ending "+new Date(RB*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"");
-D.forEach(applyIT)}
+D.forEach(applyIT);rows.forEach(applyIT)}
 catch(e){need.forEach(function(s){if(!IT[s])IT[s]={at:Date.now(),v:null}});ITNOTE=" – intraday unavailable ("+e.message+")"}
 itBusy=false;render()}
 loadLive();setInterval(loadLive,30000);
