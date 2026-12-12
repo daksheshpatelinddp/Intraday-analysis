@@ -48,7 +48,7 @@ tr:last-child td{border-bottom:0}
 <div class="rk" id="rk"></div>
 <div class="rk" id="mv" style="display:none"></div>
 <div class="bar">
-<div class="tabs"><button data-v="sectors" aria-pressed="true">Sectors</button> <button data-v="stocks" aria-pressed="false">Stocks</button> <button data-v="indices" aria-pressed="false">Indices</button> <button data-v="movers" aria-pressed="false">Movers</button></div>
+<div class="tabs"><button data-v="movers" aria-pressed="true">Top performers</button> <button data-v="sectors" aria-pressed="false">Sectors</button> <button data-v="stocks" aria-pressed="false">Stocks</button> <button data-v="indices" aria-pressed="false">Indices</button></div>
 <select id="sec" aria-label="Sector"></select>
 <label class="note" id="fl" style="align-self:center;display:none"><input type="checkbox" id="fno"> F&amp;O stocks only</label>
 <input id="q" placeholder="Symbols, e.g. SBIN, TCS (press /)" aria-label="Search symbols" size="26">
@@ -94,7 +94,7 @@ var v=IDX.filter(function(d){return d.vix}),a=IDX.filter(function(d){return !d.v
 var row=function(d,pin){return'<tr'+(pin?' style="font-weight:600"':' data-n="'+d.n+'" style="cursor:pointer"')+'><td><b>'+d.n+'</b>'+(pin?' <span class="note">volatility</span>':'')+'</td><td class="num">'+d.ltp.toFixed(2)+'</td>'+cell(d.chg)+cell(d.fo)+'<td class="num up">'+(d.adv==null?"–":d.adv)+'</td><td class="num dn">'+(d.dec==null?"–":d.dec)+'</td></tr>'};
 t.innerHTML='<thead><tr><th class="l">Index (tap to open its stocks)</th><th>LTP</th><th>vs prev close</th><th>vs open</th><th>Advancing</th><th>Declining</th></tr></thead><tbody>'+v.map(function(d){return row(d,1)}).join("")+a.map(function(d){return row(d,0)}).join("")+'</tbody>'}
 var MVB="chg";
-function mvT(title,rows){return'<section><h2>'+title+'</h2><table style="min-width:1200px;width:100%"><thead><tr><th class="l">Stock</th><th>LTP</th><th>1D vs close</th><th>vs open</th><th>3H</th><th>1H</th><th>15m</th><th>5m</th><th>3m</th><th>1m</th><th>1M</th><th>12M</th><th>RVol 5m</th><th>RVol 15m</th><th>RVol day</th><th>Volume</th></tr></thead><tbody>'+(rows.length?rows.map(function(d){return'<tr data-s="'+d.sym+'" style="cursor:pointer"><td><b>'+d.sym+'</b></td><td class="num">'+d.ltp.toFixed(2)+'</td>'+cell(d.chg)+cell(d.fo)+d.tr.slice(1).map(cell).join("")+cell(d.m1)+cell(d.m12)+rvc(d.rv5)+rvc(d.rv15)+rvc(d.rvd)+'<td class="num">'+k(d.vol)+'</td></tr>'}).join(""):'<tr><td colspan="16" class="l note">No data yet</td></tr>')+'</tbody></table></section>'}
+function mvT(title,rows){return'<section><h2>'+title+'</h2><table style="min-width:1450px;width:100%"><thead><tr><th class="l">Stock</th><th>LTP</th><th>vs prev close</th><th>vs open</th><th>1D</th><th>3H</th><th>1H</th><th>15m</th><th>5m</th><th>3m</th><th>1m</th><th>1M</th><th>3M</th><th>6M</th><th>12M</th><th>RVol 5m</th><th>RVol 15m</th><th>RVol day</th><th>Volume</th></tr></thead><tbody>'+(rows.length?rows.map(function(d){return'<tr data-s="'+d.sym+'" style="cursor:pointer"><td><b>'+d.sym+'</b></td><td class="num">'+d.ltp.toFixed(2)+'</td>'+cell(d.chg)+cell(d.fo)+d.tr.map(cell).join("")+[d.m1,d.m3,d.m6,d.m12].map(cell).join("")+rvc(d.rv5)+rvc(d.rv15)+rvc(d.rvd)+'<td class="num">'+k(d.vol)+'</td></tr>'}).join(""):'<tr><td colspan="19" class="l note">No data yet</td></tr>')+'</tbody></table></section>'}
 function renderMv(){document.getElementById("tb").parentNode.style.display="none";document.getElementById("sb").style.display="none";document.getElementById("cnt").textContent=ITNOTE.replace(/^ [–-] /,"");
 var src=typeof ALL!="undefined"&&ALL.length?ALL:D,key=MVB;
 var pool=function(f){return src.filter(function(d){return d[key]!=null&&f(d)})};
@@ -141,7 +141,7 @@ document.addEventListener("keydown",function(e){var t=e.target.tagName;if(t=="IN
 function rk(S2){var f=function(key,t){var a=S2.slice().sort(function(x,y){return y[key]-x[key]});return'<section><h2>'+t+'</h2>'+a.map(function(s){return'<button data-s="'+s.sym+'"><span>'+s.sym+'<small>'+sad(s.sym)+'</small></span><span class="t '+c(s[key])+'">'+p(s[key])+'</span></button>'}).join("")+'</section>'};document.getElementById("rk").innerHTML=f("chg","Sectors from yesterday’s close")+f("fo","Sectors from today’s open")}
 function goS(n){se.value=n;pr=null;pb();window.scrollTo(0,0);document.querySelector('.tabs button[data-v="stocks"]').click()}
 document.getElementById("rk").addEventListener("click",function(e){var b=e.target.closest("button");if(b)goS(b.getAttribute("data-s"))});
-pb();mkt();render();document.querySelector('.tabs button[data-v="sectors"]').click();
+pb();mkt();render();document.querySelector('.tabs button[data-v="movers"]').click();
 </script><script>
 var API="https://intraday-analysis.daksheshpatelin.workers.dev/api/market"; /* paste your Cloudflare Worker link here, e.g. https://intraday-data.yourname.workers.dev/api/market */
 var q3=0,LIVE=false,ALL=[],ALLN=[],UNI="All",IDXSEL=null;
@@ -188,9 +188,14 @@ mkt();render();
 }
 document.getElementById("fno").addEventListener("change",render);
 document.getElementById("sb").addEventListener("click",function(e){if(e.target.closest("#bk"))document.querySelector('.tabs button[data-v="sectors"]').click()});
-var IT={},itBusy=false,itTimer=null,ASOF=0,RB=0;
-function applyIT(d){var x=IT[d.sym];if(!x||!x.v)return;var v=x.v;d.tr[1]=v.h3;d.tr[2]=v.h1;d.tr[3]=v.m15;d.tr[4]=v.m5;d.tr[5]=v.m3;d.tr[6]=v.m1;d.yv=v.yv!=null?v.yv:null;d.rv5=v.r5!=null?v.r5:null;d.rv15=v.r15!=null?v.r15:null;d.rvd=v.rd!=null?v.rd:null;d.al=d.tr.every(function(z){return z!=null})?d.tr.filter(function(z){return z>0}).length:null}
-function idq(rows){if(!API||!rows||itBusy)return;clearTimeout(itTimer);itTimer=setTimeout(function(){runIT(rows)},300)}
+var HS={},hsBusy=false,IT={},itBusy=false,itTimer=null,ASOF=0,RB=0;
+function applyHS(d){var x=HS[d.sym];if(!x||!x.v)return;d.m3=x.v.m3;d.m6=x.v.m6;if(d.m1==null)d.m1=x.v.m1;if(d.m12==null)d.m12=x.v.m12}
+function applyIT(d){applyHS(d);var x=IT[d.sym];if(!x||!x.v)return;var v=x.v;d.tr[1]=v.h3;d.tr[2]=v.h1;d.tr[3]=v.m15;d.tr[4]=v.m5;d.tr[5]=v.m3;d.tr[6]=v.m1;d.yv=v.yv!=null?v.yv:null;d.rv5=v.r5!=null?v.r5:null;d.rv15=v.r15!=null?v.r15:null;d.rvd=v.rd!=null?v.rd:null;d.al=d.tr.every(function(z){return z!=null})?d.tr.filter(function(z){return z>0}).length:null}
+function idq(rows){if(!API||!rows||itBusy)return;clearTimeout(itTimer);itTimer=setTimeout(function(){runIT(rows);runHS(rows)},300)}
+async function runHS(rows){if(hsBusy||rows.length>120)return;var now=Date.now(),need=rows.filter(function(d){var x=HS[d.sym];return !x||now-x.at>3600000}).map(function(d){return d.sym});if(!need.length)return;hsBusy=true;
+try{for(var i=0;i<need.length;i+=40){var b=need.slice(i,i+40);var r=await fetch(base("/api/history")+"?symbols="+encodeURIComponent(b.join(",")),{cache:"no-store"});var j=await r.json();if(!r.ok||!j.data)throw new Error(j.error||("status "+r.status));b.forEach(function(s){HS[s]={at:Date.now(),v:j.data[s]||null}})}
+D.forEach(applyHS);rows.forEach(applyHS)}catch(e){need.forEach(function(s){if(!HS[s])HS[s]={at:Date.now(),v:null}})}
+hsBusy=false;render()}
 async function runIT(rows){var now=Date.now(),need=rows.filter(function(d){var x=IT[d.sym];return !x||now-x.at>90000}).map(function(d){return d.sym});
 if(!need.length)return;
 if(rows.length>120){ITNOTE=" – pick a sector or index to load intraday trends (more than 120 stocks)";return}

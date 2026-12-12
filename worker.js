@@ -176,8 +176,11 @@ function rvols(c) {
     return xs.length >= 3 ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
   };
   const w = (m) => { const a = m.get(last - 600), b = m.get(last - 300), z = m.get(last); return a != null && b != null && z != null ? a + b + z : null; };
+  const tn = [...tb.keys()].filter((td) => td <= last).length;
+  const cd = (m) => { let t = 0, n = 0; m.forEach((v, td) => { if (td <= last) { t += v; n++; } }); return n === tn ? t : null; };
+  const ad = avg(cd), vd = cd(tb);
   const a5 = avg((m) => (m.get(last) != null ? m.get(last) : null)), v15 = w(tb), a15 = avg(w);
-  return { r5: a5 > 0 ? tb.get(last) / a5 : null, r15: v15 != null && a15 > 0 ? v15 / a15 : null, rb: today * 86400 + last - IST + 300 };
+  return { r5: a5 > 0 ? tb.get(last) / a5 : null, r15: v15 != null && a15 > 0 ? v15 / a15 : null, rd: vd != null && ad > 0 ? vd / ad : null, rb: today * 86400 + last - IST + 300 };
 }
 
 async function yahoo(sym) {
@@ -209,6 +212,29 @@ async function yahoo(sym) {
   }
   if (c5) { const rv = rvols(c5); if (rv) Object.assign(out, rv); }
   return Object.keys(out).length ? out : null;
+}
+
+async function yhist(sym) {
+  try {
+    const r = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + ".NS?interval=1d&range=1y", { headers: { "User-Agent": UA, "Accept": "application/json" } });
+    if (!r.ok) return null;
+    const c = ((await r.json()).chart || {}).result;
+    if (!c || !c[0]) return null;
+    const ts = c[0].timestamp || [], ind = c[0].indicators || {};
+    const adj = ((ind.adjclose || [{}])[0] || {}).adjclose || ((ind.quote || [{}])[0] || {}).close || [], pts = [];
+    ts.forEach((t, i) => { if (adj[i] != null) pts.push([t, adj[i]]); });
+    if (pts.length < 20) return null;
+    const [lt, lp] = pts[pts.length - 1];
+    const back = (m) => {
+      const d = new Date(lt * 1000); d.setUTCMonth(d.getUTCMonth() - m);
+      const tt = d.getTime() / 1000;
+      if (pts[0][0] > tt + 5 * 86400) return null;
+      let p = pts[0];
+      for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= tt) { p = pts[i]; break; }
+      return (lp / p[1] - 1) * 100;
+    };
+    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12) };
+  } catch (e) { return null; }
 }
 
 async function buildAll(log) {
@@ -283,6 +309,16 @@ export default {
         const data = {};
         await Promise.all(syms.map(async (s) => { data[s] = await yahoo(s); }));
         if (!Object.values(data).some(Boolean)) throw new Error("Yahoo returned no data (blocked or market data unavailable)");
+        return { ts: new Date().toISOString(), data };
+      });
+    }
+    if (p === "/api/history") {
+      const syms = (url.searchParams.get("symbols") || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 40);
+      if (!syms.length) return new Response(JSON.stringify({ error: "symbols missing" }), { status: 400, headers: CORS });
+      return serve(req, ctx, 3600, async () => {
+        const data = {};
+        await Promise.all(syms.map(async (x) => { data[x] = await yhist(x); }));
+        if (!Object.values(data).some(Boolean)) throw new Error("Yahoo returned no history (blocked or unavailable)");
         return { ts: new Date().toISOString(), data };
       });
     }
