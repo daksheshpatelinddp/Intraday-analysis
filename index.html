@@ -119,7 +119,7 @@ function goS(n){se.value=n;pr=null;pb();window.scrollTo(0,0);document.querySelec
 document.getElementById("rk").addEventListener("click",function(e){var b=e.target.closest("button");if(b)goS(b.getAttribute("data-s"))});
 pb();mkt();render();document.querySelector('.tabs button[data-v="sectors"]').click();
 </script><script>
-var API=""; /* paste your Cloudflare Worker link here, e.g. https://intraday-data.yourname.workers.dev/api/market */
+var API="https://intraday-analysis.daksheshpatelin.workers.dev/api/market"; /* paste your Cloudflare Worker link here, e.g. https://intraday-data.yourname.workers.dev/api/market */
 var q3=0,LIVE=false;
 function note(h){document.querySelector("header .note").innerHTML=h}
 async function loadLive(){
