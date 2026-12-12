@@ -119,6 +119,7 @@ export default {
         gap: op ? (op / pc - 1) * 100 : null,
         vol: num(pick(x, ["totalTradedVolume", "tradedQuantity", "volume", "totalTradedQty", "tradedVolume"])) || 0,
         fno: st.fo.has(sym),
+        m1: num(x.perChange30d), m12: num(x.perChange365d),
         oi: o ? Number(o.latestOI) : null,
         oic: o && o.avgInOI != null ? Number(o.avgInOI) : null,
       });
