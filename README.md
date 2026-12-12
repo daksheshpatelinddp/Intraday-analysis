@@ -1,24 +1,23 @@
 # Intraday Scanner
 
-Static website (one file: `index.html`). Currently runs on sample data.
+Files
+- `index.html` : the website (hosted on Render)
+- `worker.js`  : Cloudflare Worker that fetches live NSE data (free)
 
-## Put it on GitHub
-1. github.com > New repository (name: `intraday-scanner`, Public or Private).
-2. Click "uploading an existing file", drop `index.html` and `README.md`, then Commit.
+## Step 1: Deploy the Worker (Cloudflare)
+1. Cloudflare dashboard > Workers & Pages > Create > Worker. Name it `intraday-data`, click Deploy.
+2. Click "Edit code", delete everything, paste all of `worker.js`, click Deploy.
+3. Open `https://intraday-data.<yourname>.workers.dev/api/market` in a browser.
+   - You should see JSON with a `stocks` list. That is live data.
+   - If you see `{"error": "NSE returned 403 ..."}` NSE is blocking the request. Send me that text.
 
-## Host it free (pick one)
+## Step 2: Connect the website
+1. In `index.html`, find the line `var API="";` near the bottom.
+2. Put your link in it: `var API="https://intraday-data.<yourname>.workers.dev/api/market";`
+3. Commit the change on GitHub. Render redeploys by itself.
 
-**Cloudflare Pages**
-1. Cloudflare dashboard > Workers & Pages > Create > Pages > Connect to Git.
-2. Pick the repo. Build command: leave empty. Output directory: `/` (or leave empty).
-3. Deploy. You get a `*.pages.dev` link.
+## What is live
+Price, change vs yesterday's close, change vs today's open, gap, volume, industry grouping, F&O flag and OI change (best effort).
+Not available from NSE: 3H/1H/15m/5m/3m/1m trend and relative volume. Those need a broker feed (for example Angel One SmartAPI).
 
-**Render**
-1. render.com > New > Static Site > connect the repo.
-2. Build command: leave empty. Publish directory: `.`
-3. Create Static Site. You get an `*.onrender.com` link.
-
-Every later change to `index.html` on GitHub redeploys automatically.
-
-## Next step
-Replace the sample data in `index.html` (the `S` list and `D` array near the top of the script) with a live feed through a Cloudflare Worker.
+Use for your own analysis only; NSE data is not for redistribution.
