@@ -42,6 +42,7 @@ tr:last-child td{border-bottom:0}
 </style></head><body>
 <header><h1>Intraday scanner</h1><span class="note"><b>Sample data.</b> Prices are made up until a live feed is connected. Updated <span id="ts"></span></span></header>
 <div class="mkt" id="mkt"></div>
+<div class="sb" id="ib" style="display:none"></div>
 <div class="bar" id="un"></div>
 <div class="rk" id="rk"></div>
 <div class="bar">
@@ -82,8 +83,11 @@ document.getElementById("mkt").innerHTML=h.map(function(x){return'<div><small>'+
 function head(cols){return"<thead><tr>"+cols.map(function(x){return'<th data-k="'+x[0]+'"'+(x[2]?' class="l"':'')+(sk==x[0]?' data-on':'')+'>'+x[1]+(sk==x[0]?(sd<0?" ▼":" ▲"):"")+"</th>"}).join("")+"</tr></thead>"}
 function cell(v){return'<td class="t num '+c(v)+'">'+p(v)+"</td>"}
 function val(d,key){if(key.indexOf("tf")==0)return d.tr[+key.slice(2)];return d[key]}
-var IDX=[{n:"NIFTY 50",ltp:24200,chg:.45,fo:.2,adv:31,dec:19},{n:"NIFTY BANK",ltp:52100,chg:-.3,fo:-.5,adv:5,dec:7},{n:"NIFTY IT",ltp:38900,chg:1.1,fo:.7,adv:9,dec:1}];
-function renderIdx(){document.getElementById("cnt").textContent="";document.getElementById("sb").style.display="none";var t=document.getElementById("tb");t.parentNode.style.display="";var a=IDX.slice().sort(function(x,y){return(y.chg||0)-(x.chg||0)});t.innerHTML='<thead><tr><th class="l">Index</th><th>LTP</th><th>vs prev close</th><th>vs open</th><th>Advancing</th><th>Declining</th></tr></thead><tbody>'+a.map(function(d){return'<tr><td><b>'+d.n+'</b></td><td class="num">'+d.ltp.toFixed(2)+'</td>'+cell(d.chg)+cell(d.fo)+'<td class="num up">'+(d.adv==null?"–":d.adv)+'</td><td class="num dn">'+(d.dec==null?"–":d.dec)+'</td></tr>'}).join("")+'</tbody>'}
+var IDX=[{n:"INDIA VIX",ltp:13.4,chg:-2.1,fo:-1,adv:null,dec:null,vix:1},{n:"NIFTY 50",ltp:24200,chg:.45,fo:.2,adv:31,dec:19},{n:"NIFTY BANK",ltp:52100,chg:-.3,fo:-.5,adv:5,dec:7},{n:"NIFTY IT",ltp:38900,chg:1.1,fo:.7,adv:9,dec:1}];
+function renderIdx(){document.getElementById("cnt").textContent="";document.getElementById("sb").style.display="none";var t=document.getElementById("tb");t.parentNode.style.display="";
+var v=IDX.filter(function(d){return d.vix}),a=IDX.filter(function(d){return !d.vix}).sort(function(x,y){return(y.chg||0)-(x.chg||0)});
+var row=function(d,pin){return'<tr'+(pin?' style="font-weight:600"':' data-n="'+d.n+'" style="cursor:pointer"')+'><td><b>'+d.n+'</b>'+(pin?' <span class="note">volatility</span>':'')+'</td><td class="num">'+d.ltp.toFixed(2)+'</td>'+cell(d.chg)+cell(d.fo)+'<td class="num up">'+(d.adv==null?"–":d.adv)+'</td><td class="num dn">'+(d.dec==null?"–":d.dec)+'</td></tr>'};
+t.innerHTML='<thead><tr><th class="l">Index (tap to open its stocks)</th><th>LTP</th><th>vs prev close</th><th>vs open</th><th>Advancing</th><th>Declining</th></tr></thead><tbody>'+v.map(function(d){return row(d,1)}).join("")+a.map(function(d){return row(d,0)}).join("")+'</tbody>'}
 function render(){document.getElementById("un").style.display=view=="indices"?"none":"";if(view=="indices"){renderIdx();return}
 var q=document.getElementById("q").value.toUpperCase(),sc=se.value,mr=+document.getElementById("rv").value||0,t=document.getElementById("tb");
 if(view=="stocks"){document.getElementById("tb").parentNode.style.display="";
@@ -91,14 +95,14 @@ var qs=q.split(/[ ,]+/).filter(Boolean);var rows=D.filter(function(d){return(!sc
 rows.sort(function(a,b){var x=val(a,sk),y=val(b,sk);return typeof x=="string"?sd*-x.localeCompare(y):(y-x)*-sd});
 var cols=[["sym","Symbol",1],["sec","Sector",1],["ltp","LTP"],["chg","vs prev close"],["fo","vs open"],["gap","Gap at open"]].concat(TF.map(function(x,i){return["tf"+i,x]})).concat([["m1","1M"],["m3","3M"],["m6","6M"],["m12","12M"],["al","Aligned"],["vol","Volume"],["rv","Rel. vol"],["oic","OI change"],["oib","OI signal",1]]);
 t.innerHTML=head(cols)+"<tbody>"+rows.map(function(d){var b=bu(d);
-return'<tr><td><b>'+d.sym+'</b></td><td class="l sec">'+d.sec+'</td><td class="num">'+d.ltp.toFixed(2)+"</td>"+cell(d.chg)+cell(d.fo)+cell(d.gap)+d.tr.map(cell).join("")+[d.m1,d.m3,d.m6,d.m12].map(cell).join("")+'<td class="num">'+(d.al==null?"–":d.al+"/7")+"</td><td class=\"num\">"+k(d.vol)+'</td><td class="num '+(d.rv>=2?"up":"")+'"><b>'+(d.rv==null?"–":d.rv.toFixed(2)+"x")+"</b></td>"+'<td class="num '+c(d.oic)+'">'+p(d.oic)+'</td><td class="l"><span class="tag '+b[1]+'">'+b[0]+"</span></td></tr>"}).join("")+"</tbody>";
+return'<tr><td><b>'+d.sym+'</b>'+(d.eod?' <span class="note">EOD</span>':'')+'</td><td class="l sec">'+d.sec+'</td><td class="num">'+d.ltp.toFixed(2)+"</td>"+cell(d.chg)+cell(d.fo)+cell(d.gap)+d.tr.map(cell).join("")+[d.m1,d.m3,d.m6,d.m12].map(cell).join("")+'<td class="num">'+(d.al==null?"–":d.al+"/7")+"</td><td class=\"num\">"+k(d.vol)+'</td><td class="num '+(d.rv>=2?"up":"")+'"><b>'+(d.rv==null?"–":d.rv.toFixed(2)+"x")+"</b></td>"+'<td class="num '+c(d.oic)+'">'+p(d.oic)+'</td><td class="l"><span class="tag '+b[1]+'">'+b[0]+"</span></td></tr>"}).join("")+"</tbody>";
 }else{
 document.getElementById("cnt").textContent="";document.getElementById("sb").style.display="none";var S2=sectors.map(function(n){var a=D.filter(function(d){return d.sec==n});return{sym:n,n:a.length,chg:avg(a,function(d){return d.chg}),fo:avg(a,function(d){return d.fo}),gap:avg(a,function(d){return d.gap}),tr:TF.map(function(_,i){return avg(a,function(d){return d.tr[i]})}),adv:a.filter(function(d){return d.chg>0}).length,rv:avg(a,function(d){return d.rv}),oic:avg(a,function(d){return d.oic})}});
 S2.sort(function(a,b){var x=val(a,sk),y=val(b,sk);return typeof x=="string"?sd*-x.localeCompare(y):(y-x)*sd*-1});
 rk(S2);document.getElementById("tb").parentNode.style.display="none";var cols2=[["sym","Sector",1],["adv","Advancing"],["chg","vs prev close"],["fo","vs open"],["gap","Gap at open"]].concat(TF.map(function(x,i){return["tf"+i,x]})).concat([["rv","Avg rel. vol"],["oic","Avg OI change"]]);
 t.innerHTML=head(cols2)+"<tbody>"+S2.map(function(d){return'<tr><td><b>'+d.sym+'</b></td><td class="num">'+d.adv+"/"+d.n+"</td>"+cell(d.chg)+cell(d.fo)+cell(d.gap)+d.tr.map(cell).join("")+'<td class="num">'+d.rv.toFixed(2)+'x</td><td class="num '+c(d.oic)+'">'+p(d.oic)+"</td></tr>"}).join("")+"</tbody>"}
 }
-document.getElementById("tb").addEventListener("click",function(e){var tr=e.target.closest("tbody tr");if(tr&&view=="sectors"){goS(tr.firstChild.textContent);return}var h=e.target.closest("th");if(!h)return;var kk=h.getAttribute("data-k");if(sk==kk)sd=-sd;else{sk=kk;sd=-1}render()});
+document.getElementById("tb").addEventListener("click",function(e){var tr=e.target.closest("tbody tr");if(tr&&view=="sectors"){goS(tr.firstChild.textContent);return}if(tr&&view=="indices"){var nn=tr.getAttribute("data-n");if(nn)openIndex(nn);return}var h=e.target.closest("th");if(!h)return;var kk=h.getAttribute("data-k");if(sk==kk)sd=-sd;else{sk=kk;sd=-1}render()});
 document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){view=b.getAttribute("data-v");sk=view=="stocks"?"chg":"chg";sd=-1;document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-pressed",x==b)});se.style.display=document.getElementById("q").style.display=document.getElementById("pre").style.display=view=="stocks"?"":"none";document.getElementById("rk").style.display=view=="sectors"?"":"none";if(view=="sectors")se.value="";render()}});
 ["input","change"].forEach(function(ev){document.getElementById("q").addEventListener(ev,render);se.addEventListener(ev,render);document.getElementById("rv").addEventListener(ev,render)});
 var pr=null;
@@ -124,11 +128,27 @@ document.getElementById("rk").addEventListener("click",function(e){var b=e.targe
 pb();mkt();render();document.querySelector('.tabs button[data-v="sectors"]').click();
 </script><script>
 var API="https://intraday-analysis.daksheshpatelin.workers.dev/api/market"; /* paste your Cloudflare Worker link here, e.g. https://intraday-data.yourname.workers.dev/api/market */
-var q3=0,LIVE=false,ALL=[],UNI="All";
-var UN=["All","Nifty 50","Nifty Next 50","Nifty 100","F&O","Nifty 500","Midcap 150","Smallcap 250","Microcap 250","Total Market"];
-function chips(){document.getElementById("un").innerHTML=UN.map(function(u){var n=u=="All"?ALL.length:ALL.filter(function(d){return d.ix.indexOf(u)>=0}).length;return n?'<button class="chip" data-u="'+u+'" aria-pressed="'+(u==UNI)+'">'+u+' <span class="note">'+n+'</span></button>':''}).join("")}
-function applyU(q){D.length=0;ALL.forEach(function(d){if(UNI=="All"||d.ix.indexOf(UNI)>=0)D.push(d)});sectors.length=0;D.forEach(function(d){if(sectors.indexOf(d.sec)<0)sectors.push(d.sec)});sectors.sort();var cur=se.value;se.innerHTML='<option value="">All sectors</option>'+sectors.map(function(x){return"<option>"+x+"</option>"}).join("");se.value=sectors.indexOf(cur)>=0?cur:"";chips();if(!q){mkt();render()}}
-document.getElementById("un").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;UNI=b.getAttribute("data-u");pr=null;pb();applyU()});
+var q3=0,LIVE=false,ALL=[],ALLN=[],UNI="All",IDXSEL=null;
+var UN=["All","Nifty 50","Nifty Next 50","Nifty 100","F&O","Nifty 500","Midcap 150","Smallcap 250","Microcap 250","Total Market","All NSE"];
+function base(p){return API.replace("/api/market",p)}
+function toD(s){return{sym:s.sym,sec:s.sec,ltp:s.ltp,pc:s.pc,op:s.op,chg:s.chg,fo:s.fo,gap:s.gap,tr:[s.chg,null,null,null,null,null,null],vol:s.vol,rv:null,oi:s.oi,oic:s.oic,al:null,fno:s.fno,m1:s.m1,m3:null,m6:null,m12:s.m12,ix:s.ix||[],eod:s.eod}}
+function chips(){document.getElementById("un").innerHTML=UN.map(function(u,i){var n=u=="All"?ALL.length:u=="All NSE"?ALLN.length:ALL.filter(function(d){return d.ix.indexOf(u)>=0}).length;return n||u=="All NSE"?'<button class="chip" data-u="'+i+'" aria-pressed="'+(u==UNI&&!IDXSEL)+'">'+u+(n?' <span class="note">'+n+'</span>':'')+'</button>':''}).join("")}
+function fillSec(){sectors.length=0;D.forEach(function(d){if(sectors.indexOf(d.sec)<0)sectors.push(d.sec)});sectors.sort();var cur=se.value;se.innerHTML='<option value="">All sectors</option>'+sectors.map(function(x){return"<option>"+x+"</option>"}).join("");se.value=sectors.indexOf(cur)>=0?cur:""}
+function ibar(){var e=document.getElementById("ib");if(!IDXSEL){e.style.display="none";return}e.style.display="";e.innerHTML='<button class="chip" id="ibk">← All indices</button><b>Index: '+IDXSEL+'</b><span class="note">'+D.length+' stocks</span>'}
+function applyU(q){if(IDXSEL){chips();ibar();return}var src=UNI=="All NSE"?ALLN:ALL;D.length=0;src.forEach(function(d){if(UNI=="All"||UNI=="All NSE"||d.ix.indexOf(UNI)>=0)D.push(d)});fillSec();chips();ibar();if(!q){mkt();render()}}
+async function openIndex(name,quiet){IDXSEL=name;
+try{var r=await fetch(base("/api/index")+"?name="+encodeURIComponent(name),{cache:"no-store"});var j=await r.json();if(!r.ok||!j.stocks)throw new Error(j.error||("status "+r.status));
+D.length=0;j.stocks.forEach(function(s){D.push(toD(s))});se.value="";fillSec();chips();ibar();mkt();
+if(!quiet){pr=null;pb();window.scrollTo(0,0);document.querySelector('.tabs button[data-v="stocks"]').click()}else render();
+if(!D.length)note("<b>"+name+"</b>: NSE returned no stocks for this index.")}
+catch(e){note("<b>Could not open "+name+"</b> ("+e.message+")")}}
+async function loadAll(quiet){IDXSEL=null;if(!quiet)note("<b>Loading all NSE stocks…</b>");
+try{var r=await fetch(base("/api/all"),{cache:"no-store"});var j=await r.json();if(!r.ok||!j.stocks)throw new Error(j.error||("status "+r.status));
+ALLN=j.stocks.map(toD);if(UNI=="All NSE")applyU();else chips();
+note("<b>All NSE stocks.</b> Stocks outside the live index lists show the last closing data ("+(j.eodDate||"latest session")+"), marked EOD. Updated "+new Date(j.ts).toLocaleTimeString("en-IN"))}
+catch(e){note("<b>Could not load all NSE stocks</b> ("+e.message+")")}}
+document.getElementById("un").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;UNI=UN[+b.getAttribute("data-u")];IDXSEL=null;pr=null;pb();if(UNI=="All NSE"){if(ALLN.length)applyU();loadAll(ALLN.length>0)}else applyU()});
+document.getElementById("ib").addEventListener("click",function(e){if(e.target.closest("#ibk")){IDXSEL=null;applyU();document.querySelector('.tabs button[data-v="indices"]').click()}});
 function note(h){document.querySelector("header .note").innerHTML=h}
 async function loadLive(){
 if(!API){note("<b>Sample data.</b> Add your Worker link to <code>API</code> in index.html to get live data.");return}
@@ -137,7 +157,7 @@ var r=await fetch(API,{cache:"no-store"});var j=await r.json();
 if(!r.ok||!j.stocks||!j.stocks.length)throw new Error(j.error||("status "+r.status));
 var v=j.stocks.map(function(x){return x.vol}).sort(function(a,b){return a-b});q3=v[Math.floor(v.length*.75)];
 ALL=[];if(j.indices&&j.indices.length)IDX=j.indices;
-j.stocks.forEach(function(s){ALL.push({sym:s.sym,sec:s.sec,ltp:s.ltp,pc:s.pc,op:s.op,chg:s.chg,fo:s.fo,gap:s.gap,tr:[s.chg,null,null,null,null,null,null],vol:s.vol,rv:null,oi:s.oi,oic:s.oic,al:null,fno:s.fno,m1:s.m1,m3:null,m6:null,m12:s.m12,ix:s.ix||[]})});applyU(true);
+j.stocks.forEach(function(s){ALL.push(toD(s))});applyU(true);if(IDXSEL)openIndex(IDXSEL,true);else if(UNI=="All NSE")loadAll(true);
 sectors.length=0;D.forEach(function(d){if(sectors.indexOf(d.sec)<0)sectors.push(d.sec)});sectors.sort();
 var cur=se.value;se.innerHTML='<option value="">All sectors</option>'+sectors.map(function(x){return"<option>"+x+"</option>"}).join("");se.value=sectors.indexOf(cur)>=0?cur:"";
 if(!LIVE){

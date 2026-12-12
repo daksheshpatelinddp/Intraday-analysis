@@ -1,6 +1,10 @@
-// Cloudflare Worker: live NSE data for the website (uses NSE's newer market-watch endpoint).
+// Cloudflare Worker: live NSE data for the website.
+// Routes: /api/market (index lists + indices), /api/index?name=NIFTY BANK, /api/all (every NSE stock), ?debug=1 on /api/market
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const CORS = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" };
+const MW = "/api/NextApi/apiClient/marketWatchApi?functionName=getIndicesData&symbol=";
+const LISTS = [["NIFTY 50", "Nifty 50"], ["NIFTY NEXT 50", "Nifty Next 50"], ["NIFTY 100", "Nifty 100"], ["NIFTY 500", "Nifty 500"], ["NIFTY MIDCAP 150", "Midcap 150"], ["NIFTY SMALLCAP 250", "Smallcap 250"], ["NIFTY MICROCAP 250", "Microcap 250"], ["NIFTY TOTAL MARKET", "Total Market"], ["SECURITIES IN F&O", "F&O"]];
+const SYMKEYS = ["symbol", "cmSymbol", "symbolName", "identifier"];
 const jarStr = (j) => Object.entries(j).map(([k, v]) => k + "=" + v).join("; ");
 const num = (v) => { if (v == null || v === "") return null; const n = Number(String(v).replace(/,/g, "")); return isFinite(n) ? n : null; };
 const pick = (r, keys) => { for (const k of keys) if (r[k] != null && r[k] !== "") return r[k]; return null; };
@@ -44,7 +48,7 @@ async function nse(path, ck, log, name) {
     const j = JSON.parse(t);
     const rows = findRows(j);
     e.rows = rows.length;
-    if (rows[0]) e.sample = JSON.stringify(rows[0]).slice(0, 500);
+    if (rows[0]) e.sample = JSON.stringify(rows[0]).slice(0, 300);
     return j;
   } catch (e) {
     log.push({ name, status: "error", head: String(e.message || e) });
@@ -68,79 +72,155 @@ async function getStatic(log) {
     get("https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv", "Total market list"),
   ]);
   const ind = {}, fo = new Set();
-  [a, c].forEach((txt) => { const A = csv(txt); if (A.length) { const hi = A[0].findIndex((x) => /industry/i.test(x)), hs = A[0].findIndex((x) => /^symbol/i.test(x)); A.slice(1).forEach((r) => { if (r[hs] && !ind[r[hs]]) ind[r[hs]] = r[hi]; }); } });
+  [a, c].forEach((txt) => {
+    const A = csv(txt);
+    if (A.length) {
+      const hi = A[0].findIndex((x) => /industry/i.test(x)), hs = A[0].findIndex((x) => /^symbol/i.test(x));
+      A.slice(1).forEach((r) => { if (r[hs] && !ind[r[hs]]) ind[r[hs]] = r[hi]; });
+    }
+  });
   const B = csv(b);
   if (B.length) { const hs = B[0].findIndex((x) => /^symbol/i.test(x)); B.slice(1).forEach((r) => { if (r[hs]) fo.add(r[hs]); }); }
   if (Object.keys(ind).length) { STATIC = { ind, fo }; STATIC_T = Date.now(); }
   return { ind, fo };
 }
 
+const oiMap = (oi) => { const m = {}; if (oi && oi.data) oi.data.forEach((x) => (m[x.symbol] = x)); return m; };
+
+function mapRows(rows, st, oim, ixm) {
+  const out = [];
+  rows.forEach((x) => {
+    const sym = pick(x, SYMKEYS);
+    const ltp = num(pick(x, ["lastPrice", "ltp", "lastTradedPrice", "last", "price"]));
+    let pc = num(pick(x, ["previousClose", "prevClose", "pClose", "previousClosePrice", "prevClosePrice"]));
+    const pch = num(pick(x, ["pChange", "pchange", "perChange", "percentChange"]));
+    if (!pc && ltp && pch != null) pc = ltp / (1 + pch / 100);
+    const op0 = num(pick(x, ["open", "openPrice", "dayOpen"])), op = op0 > 0 ? op0 : null;
+    if (!sym || x.priority === 1 || !(ltp > 0) || !(pc > 0) || /^NIFTY|^SECURITIES|^INDIA VIX/.test(sym)) return;
+    const o = oim[sym], ixs = (ixm[sym] || []).slice();
+    const isFo = st.fo.has(sym) || ixs.includes("F&O");
+    if (isFo && !ixs.includes("F&O")) ixs.push("F&O");
+    out.push({
+      sym, sec: st.ind[sym] || "Other", ltp, pc, op,
+      chg: (ltp / pc - 1) * 100,
+      fo: op ? (ltp / op - 1) * 100 : null,
+      gap: op ? (op / pc - 1) * 100 : null,
+      vol: num(pick(x, ["totalTradedVolume", "tradedQuantity", "volume", "totalTradedQty", "tradedVolume"])) || 0,
+      fno: isFo, ix: ixs,
+      m1: num(x.perChange30d), m12: num(x.perChange365d),
+      oi: o ? Number(o.latestOI) : null,
+      oic: o && o.avgInOI != null ? Number(o.avgInOI) : null,
+    });
+  });
+  return out;
+}
+
+async function getLive(ck, log) {
+  const [st, oi] = await Promise.all([getStatic(log), nse("/api/live-analysis-oi-spurts-underlyings", ck, log, "OI")]);
+  const [ai, ...lj] = await Promise.all([
+    nse("/api/allIndices", ck, log, "All indices"),
+    ...LISTS.map(([n]) => nse(MW + encodeURIComponent(n), ck, log, n)),
+  ]);
+  const seen = new Set(), rows = [], ixm = {};
+  lj.forEach((j, i) => findRows(j).forEach((x) => {
+    const s = pick(x, SYMKEYS);
+    if (!s) return;
+    (ixm[s] = ixm[s] || []).push(LISTS[i][1]);
+    if (!seen.has(s)) { seen.add(s); rows.push(x); }
+  }));
+  const stocks = mapRows(rows, st, oiMap(oi), ixm);
+  const indices = [];
+  findRows(ai).forEach((x) => {
+    const n = x.index || x.indexSymbol, ltp = num(x.last), pc = num(x.previousClose), op = num(x.open);
+    const adv = num(x.advances), dec = num(x.declines), unc = num(x.unchanged), vix = /VIX/i.test(n || "");
+    if (!n || !(ltp > 0)) return;
+    if (!vix && !((adv || 0) + (dec || 0) + (unc || 0) > 0)) return;
+    const chg = num(x.percentChange) != null ? num(x.percentChange) : pc ? (ltp / pc - 1) * 100 : null;
+    indices.push({ n, ltp, chg, fo: op > 0 ? (ltp / op - 1) * 100 : null, adv, dec, vix });
+  });
+  return { stocks, indices, oiOk: !!oi, st };
+}
+
+async function getBhav(log) {
+  for (let i = 0; i < 8; i++) {
+    const d = new Date(Date.now() + 5.5 * 3600e3 - i * 864e5), wd = d.getUTCDay();
+    if (wd === 0 || wd === 6) continue;
+    const ds = String(d.getUTCDate()).padStart(2, "0") + String(d.getUTCMonth() + 1).padStart(2, "0") + d.getUTCFullYear();
+    try {
+      const r = await fetch("https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_" + ds + ".csv", { headers: { "User-Agent": UA, "Accept": "*/*" } });
+      log.push({ name: "Bhavcopy " + ds, status: r.status });
+      if (r.ok) return csv(await r.text());
+    } catch (e) { log.push({ name: "Bhavcopy " + ds, status: "error", head: String(e.message || e) }); }
+  }
+  return null;
+}
+
+async function buildAll(log) {
+  const ck = await getCookies();
+  const live = await getLive(ck, log);
+  const stocks = live.stocks.slice(), have = new Set(stocks.map((s) => s.sym));
+  const B = await getBhav(log);
+  let eodDate = "";
+  if (B && B.length > 1) {
+    const H = B[0].map((x) => x.toUpperCase()), I = (n) => H.indexOf(n);
+    eodDate = B[1][I("DATE1")] || "";
+    B.slice(1).forEach((r) => {
+      const sym = r[I("SYMBOL")], ser = r[I("SERIES")];
+      if (!sym || have.has(sym) || (ser !== "EQ" && ser !== "BE")) return;
+      const pc = num(r[I("PREV_CLOSE")]), ltp = num(r[I("CLOSE_PRICE")]) || num(r[I("LAST_PRICE")]), o = num(r[I("OPEN_PRICE")]), op = o > 0 ? o : null;
+      if (!(pc > 0) || !(ltp > 0)) return;
+      stocks.push({
+        sym, sec: live.st.ind[sym] || "Other", ltp, pc, op,
+        chg: (ltp / pc - 1) * 100, fo: op ? (ltp / op - 1) * 100 : null, gap: op ? (op / pc - 1) * 100 : null,
+        vol: num(r[I("TTL_TRD_QNTY")]) || 0, fno: live.st.fo.has(sym), ix: [], m1: null, m12: null, oi: null, oic: null, eod: true,
+      });
+    });
+  }
+  if (!stocks.length) throw new Error("No stock data from NSE");
+  return { ts: new Date().toISOString(), eodDate, stocks };
+}
+
+async function serve(req, ctx, ttl, build) {
+  const cache = caches.default, key = new Request(req.url);
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  try {
+    const res = new Response(JSON.stringify(await build()), { headers: { ...CORS, "Cache-Control": "public, max-age=" + ttl } });
+    ctx.waitUntil(cache.put(key, res.clone()));
+    return res;
+  } catch (e) {
+    return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: CORS });
+  }
+}
+
 export default {
   async fetch(req, env, ctx) {
     if (req.method === "OPTIONS") return new Response(null, { headers: { ...CORS, "Access-Control-Allow-Methods": "GET" } });
-    const url = new URL(req.url);
-    if (url.pathname !== "/api/market") return new Response(JSON.stringify({ ok: true, use: "/api/market", debug: "/api/market?debug=1" }), { headers: CORS });
-    const debug = url.searchParams.get("debug");
-    const cache = caches.default, key = new Request(url.origin + "/api/market");
-    if (!debug) { const hit = await cache.match(key); if (hit) return hit; }
-
-    const log = [];
-    const ck = await getCookies();
-    const [st, oi] = await Promise.all([getStatic(log), nse("/api/live-analysis-oi-spurts-underlyings", ck, log, "OI")]);
-    const LISTS = [["NIFTY 50", "Nifty 50"], ["NIFTY NEXT 50", "Nifty Next 50"], ["NIFTY 100", "Nifty 100"], ["NIFTY 500", "Nifty 500"], ["NIFTY MIDCAP 150", "Midcap 150"], ["NIFTY SMALLCAP 250", "Smallcap 250"], ["NIFTY MICROCAP 250", "Microcap 250"], ["NIFTY TOTAL MARKET", "Total Market"], ["SECURITIES IN F&O", "F&O"]];
-    const [ai, ...lj] = await Promise.all([
-      nse("/api/allIndices", ck, log, "All indices"),
-      ...LISTS.map(([n]) => nse("/api/NextApi/apiClient/marketWatchApi?functionName=getIndicesData&symbol=" + encodeURIComponent(n), ck, log, n)),
-    ]);
-    const seen = new Set(), rows = [], ixm = {};
-    lj.forEach((j, i) => findRows(j).forEach((x) => {
-      const s = pick(x, ["symbol", "cmSymbol", "symbolName", "identifier"]);
-      if (!s) return;
-      (ixm[s] = ixm[s] || []).push(LISTS[i][1]);
-      if (!seen.has(s)) { seen.add(s); rows.push(x); }
-    }));
-    const indices = [];
-    findRows(ai).forEach((x) => {
-      const name = x.index || x.indexSymbol, ltp = num(x.last), pc = num(x.previousClose), op = num(x.open);
-      if (!name || !(ltp > 0)) return;
-      const chg = num(x.percentChange) != null ? num(x.percentChange) : pc ? (ltp / pc - 1) * 100 : null;
-      indices.push({ n: name, ltp, chg, fo: op > 0 ? (ltp / op - 1) * 100 : null, adv: num(x.advances), dec: num(x.declines) });
-    });
-    if (debug) return new Response(JSON.stringify(log, null, 1), { headers: CORS });
-
-    const oim = {};
-    if (oi && oi.data) oi.data.forEach((x) => (oim[x.symbol] = x));
-    const stocks = [];
-    rows.forEach((x) => {
-      const sym = pick(x, ["symbol", "cmSymbol", "symbolName", "identifier"]);
-      const ltp = num(pick(x, ["lastPrice", "ltp", "lastTradedPrice", "last", "price"]));
-      let pc = num(pick(x, ["previousClose", "prevClose", "pClose", "previousClosePrice", "prevClosePrice"]));
-      const pch = num(pick(x, ["pChange", "pchange", "perChange", "percentChange"]));
-      if (!pc && ltp && pch != null) pc = ltp / (1 + pch / 100);
-      const op0 = num(pick(x, ["open", "openPrice", "dayOpen"]));
-      const op = op0 > 0 ? op0 : null;
-      if (!sym || !(ltp > 0) || !(pc > 0) || /^NIFTY|^SECURITIES/.test(sym)) return;
-      const o = oim[sym];
-      stocks.push({
-        sym, sec: st.ind[sym] || "Other", ltp, pc, op,
-        chg: (ltp / pc - 1) * 100,
-        fo: op ? (ltp / op - 1) * 100 : null,
-        gap: op ? (op / pc - 1) * 100 : null,
-        vol: num(pick(x, ["totalTradedVolume", "tradedQuantity", "volume", "totalTradedQty", "tradedVolume"])) || 0,
-        fno: st.fo.has(sym) || (ixm[sym] || []).includes("F&O"),
-        ix: (ixm[sym] || []).concat(st.fo.has(sym) && !(ixm[sym] || []).includes("F&O") ? ["F&O"] : []),
-        m1: num(x.perChange30d), m12: num(x.perChange365d),
-        oi: o ? Number(o.latestOI) : null,
-        oic: o && o.avgInOI != null ? Number(o.avgInOI) : null,
+    const url = new URL(req.url), p = url.pathname;
+    if (p === "/api/market") {
+      if (url.searchParams.get("debug")) {
+        const log = [];
+        await getLive(await getCookies(), log);
+        return new Response(JSON.stringify(log, null, 1), { headers: CORS });
+      }
+      return serve(req, ctx, 20, async () => {
+        const log = [], live = await getLive(await getCookies(), log);
+        if (!live.stocks.length) throw new Error("No stock data (" + log.map((l) => l.name + " " + l.status + (l.rows != null ? " rows " + l.rows : "")).join(", ") + ")");
+        return { ts: new Date().toISOString(), oiOk: live.oiOk, stocks: live.stocks, indices: live.indices };
       });
-    });
-
-    if (!stocks.length) {
-      const why = log.map((l) => l.name + " " + l.status + (l.rows != null ? " rows " + l.rows : "")).join(", ");
-      return new Response(JSON.stringify({ error: "No stock data (" + why + ")", log }), { status: 502, headers: CORS });
     }
-    const res = new Response(JSON.stringify({ ts: new Date().toISOString(), oiOk: !!oi, stocks, indices }), { headers: { ...CORS, "Cache-Control": "public, max-age=20" } });
-    ctx.waitUntil(cache.put(key, res.clone()));
-    return res;
+    if (p === "/api/index") {
+      const name = url.searchParams.get("name");
+      if (!name) return new Response(JSON.stringify({ error: "name missing" }), { status: 400, headers: CORS });
+      return serve(req, ctx, 20, async () => {
+        const log = [], ck = await getCookies();
+        const [st, oi] = await Promise.all([getStatic(log), nse("/api/live-analysis-oi-spurts-underlyings", ck, log, "OI")]);
+        const j = await nse(MW + encodeURIComponent(name), ck, log, name);
+        if (!j) throw new Error("NSE did not return " + name + " (" + log.map((l) => l.name + " " + l.status).join(", ") + ")");
+        return { ts: new Date().toISOString(), name, stocks: mapRows(findRows(j), st, oiMap(oi), {}) };
+      });
+    }
+    if (p === "/api/all") return serve(req, ctx, 60, () => buildAll([]));
+    return new Response(JSON.stringify({ ok: true, use: ["/api/market", "/api/index?name=NIFTY BANK", "/api/all"], debug: "/api/market?debug=1" }), { headers: CORS });
   },
 };
