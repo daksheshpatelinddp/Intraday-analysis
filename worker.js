@@ -155,6 +155,26 @@ async function getBhav(log) {
   return null;
 }
 
+async function yahoo(sym) {
+  try {
+    const r = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + ".NS?interval=1m&range=1d", { headers: { "User-Agent": UA, "Accept": "application/json" } });
+    if (!r.ok) return null;
+    const c = ((await r.json()).chart || {}).result;
+    if (!c || !c[0]) return null;
+    const ts = c[0].timestamp || [], cl = ((c[0].indicators || {}).quote || [{}])[0].close || [], pts = [];
+    ts.forEach((t, i) => { if (cl[i] != null) pts.push([t, cl[i]]); });
+    if (pts.length < 2) return null;
+    const [lt, lp] = pts[pts.length - 1];
+    const back = (min) => {
+      const target = lt - min * 60;
+      if (pts[0][0] > target + 30) return null;
+      for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= target) return (lp / pts[i][1] - 1) * 100;
+      return null;
+    };
+    return { asof: lt, h3: back(180), h1: back(60), m15: back(15), m5: back(5), m3: back(3), m1: back(1) };
+  } catch (e) { return null; }
+}
+
 async function buildAll(log) {
   const ck = await getCookies();
   const live = await getLive(ck, log);
@@ -218,6 +238,16 @@ export default {
         const j = await nse(MW + encodeURIComponent(name), ck, log, name);
         if (!j) throw new Error("NSE did not return " + name + " (" + log.map((l) => l.name + " " + l.status).join(", ") + ")");
         return { ts: new Date().toISOString(), name, stocks: mapRows(findRows(j), st, oiMap(oi), {}) };
+      });
+    }
+    if (p === "/api/intraday") {
+      const syms = (url.searchParams.get("symbols") || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 40);
+      if (!syms.length) return new Response(JSON.stringify({ error: "symbols missing" }), { status: 400, headers: CORS });
+      return serve(req, ctx, 45, async () => {
+        const data = {};
+        await Promise.all(syms.map(async (s) => { data[s] = await yahoo(s); }));
+        if (!Object.values(data).some(Boolean)) throw new Error("Yahoo returned no data (blocked or market data unavailable)");
+        return { ts: new Date().toISOString(), data };
       });
     }
     if (p === "/api/all") return serve(req, ctx, 60, () => buildAll([]));
