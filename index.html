@@ -64,7 +64,7 @@ var D=[];
 S.forEach(function(s){var pc=s[2],gap=g(1.6),op=pc*(1+gap/100),ltp=op*(1+g(2.2)/100),m=g(1);
 var tr=[(ltp/pc-1)*100,m+g(.6),m+g(.4),m*.6+g(.3),m*.3+g(.2),m*.2+g(.15),g(.1)];
 var av=Math.round(500000+r()*8e6),rv=.4+r()*3.2,oi=Math.round(1e6+r()*3e7);
-D.push({sym:s[0],sec:s[1],ltp:ltp,pc:pc,op:op,chg:(ltp/pc-1)*100,fo:(ltp/op-1)*100,gap:gap,tr:tr,vol:Math.round(av*rv),rv:rv,oi:oi,oic:g(14),m1:g(8),m3:g(15),m6:g(25),m12:g(40),al:tr.filter(function(x){return x>0}).length})});
+D.push({sym:s[0],sec:s[1],ltp:ltp,pc:pc,op:op,chg:(ltp/pc-1)*100,fo:(ltp/op-1)*100,gap:gap,tr:tr,vol:Math.round(av*rv),rv:rv,yv:Math.round(av*rv*(1+g(.06))),rv5:rv*(.6+r()*.8),rv15:rv*(.7+r()*.6),oi:oi,oic:g(14),m1:g(8),m3:g(15),m6:g(25),m12:g(40),al:tr.filter(function(x){return x>0}).length})});
 function bu(d){if(d.oic==null)return["No OI data",""];var u=d.chg>=0,o=d.oic>=0;return u&&o?["Long buildup","up"]:!u&&o?["Short buildup","dn"]:u?["Short covering","up"]:["Long unwinding","dn"]}
 function p(v){if(v==null)return"–";return (v>0?"+":"")+v.toFixed(2)+"%"}
 function c(v){return v==null?"":v>=0?"up":"dn"}
@@ -84,6 +84,8 @@ function head(cols){return"<thead><tr>"+cols.map(function(x){return'<th data-k="
 function cell(v){return'<td class="t num '+c(v)+'">'+p(v)+"</td>"}
 function val(d,key){if(key.indexOf("tf")==0)return d.tr[+key.slice(2)];return d[key]}
 var ITNOTE="";function idq(){}
+function rvc(v){return'<td class="num '+(v>=2?"up":"")+'">'+(v==null?"–":"<b>"+v.toFixed(2)+"x</b>")+"</td>"}
+function yvc(d){if(d.yv==null)return'<td class="num">–</td>';var df=d.vol>0?(d.yv/d.vol-1)*100:null;return'<td class="num">'+k(d.yv)+(df==null?"":' <span class="'+(Math.abs(df)>10?"dn":"note")+'">'+(df>0?"+":"")+df.toFixed(0)+"%</span>")+"</td>"}
 var IDX=[{n:"INDIA VIX",ltp:13.4,chg:-2.1,fo:-1,adv:null,dec:null,vix:1},{n:"NIFTY 50",ltp:24200,chg:.45,fo:.2,adv:31,dec:19},{n:"NIFTY BANK",ltp:52100,chg:-.3,fo:-.5,adv:5,dec:7},{n:"NIFTY IT",ltp:38900,chg:1.1,fo:.7,adv:9,dec:1}];
 function renderIdx(){document.getElementById("cnt").textContent="";document.getElementById("sb").style.display="none";var t=document.getElementById("tb");t.parentNode.style.display="";
 var v=IDX.filter(function(d){return d.vix}),a=IDX.filter(function(d){return !d.vix}).sort(function(x,y){return(y.chg||0)-(x.chg||0)});
@@ -92,11 +94,11 @@ t.innerHTML='<thead><tr><th class="l">Index (tap to open its stocks)</th><th>LTP
 function render(){document.getElementById("un").style.display=view=="indices"?"none":"";if(view=="indices"){renderIdx();return}
 var q=document.getElementById("q").value.toUpperCase(),sc=se.value,mr=+document.getElementById("rv").value||0,t=document.getElementById("tb");
 if(view=="stocks"){document.getElementById("tb").parentNode.style.display="";
-var qs=q.split(/[ ,]+/).filter(Boolean);var rows=D.filter(function(d){return(!sc||d.sec==sc)&&(!qs.length||qs.some(function(z){return d.sym.indexOf(z)>=0}))&&(d.rv==null||d.rv>=mr)&&(!document.getElementById("fno").checked||d.fno)&&(!pr||pr.f(d))});sb();document.getElementById("cnt").textContent=rows.length+" of "+D.length+" stocks match"+ITNOTE+(pr?" – "+pr.n:"");
+var qs=q.split(/[ ,]+/).filter(Boolean);var rows=D.filter(function(d){return(!sc||d.sec==sc)&&(!qs.length||qs.some(function(z){return d.sym.indexOf(z)>=0}))&&((d.rv15!=null?d.rv15:d.rv)==null||(d.rv15!=null?d.rv15:d.rv)>=mr)&&(!document.getElementById("fno").checked||d.fno)&&(!pr||pr.f(d))});sb();document.getElementById("cnt").textContent=rows.length+" of "+D.length+" stocks match"+ITNOTE+(pr?" – "+pr.n:"");
 rows.sort(function(a,b){var x=val(a,sk),y=val(b,sk);return typeof x=="string"?sd*-x.localeCompare(y):(y-x)*-sd});idq(rows);
-var cols=[["sym","Symbol",1],["sec","Sector",1],["ltp","LTP"],["chg","vs prev close"],["fo","vs open"],["gap","Gap at open"]].concat(TF.map(function(x,i){return["tf"+i,x]})).concat([["m1","1M"],["m3","3M"],["m6","6M"],["m12","12M"],["al","Aligned"],["vol","Volume"],["rv","Rel. vol"],["oic","OI change"],["oib","OI signal",1]]);
+var cols=[["sym","Symbol",1],["sec","Sector",1],["ltp","LTP"],["chg","vs prev close"],["fo","vs open"],["gap","Gap at open"]].concat(TF.map(function(x,i){return["tf"+i,x]})).concat([["m1","1M"],["m3","3M"],["m6","6M"],["m12","12M"],["al","Aligned"],["vol","Volume"],["yv","Yahoo vol"],["rv5","RVol 5m"],["rv15","RVol 15m"],["oic","OI change"],["oib","OI signal",1]]);
 t.innerHTML=head(cols)+"<tbody>"+rows.map(function(d){var b=bu(d);
-return'<tr><td><b>'+d.sym+'</b>'+(d.eod?' <span class="note">EOD</span>':'')+'</td><td class="l sec">'+d.sec+'</td><td class="num">'+d.ltp.toFixed(2)+"</td>"+cell(d.chg)+cell(d.fo)+cell(d.gap)+d.tr.map(cell).join("")+[d.m1,d.m3,d.m6,d.m12].map(cell).join("")+'<td class="num">'+(d.al==null?"–":d.al+"/7")+"</td><td class=\"num\">"+k(d.vol)+'</td><td class="num '+(d.rv>=2?"up":"")+'"><b>'+(d.rv==null?"–":d.rv.toFixed(2)+"x")+"</b></td>"+'<td class="num '+c(d.oic)+'">'+p(d.oic)+'</td><td class="l"><span class="tag '+b[1]+'">'+b[0]+"</span></td></tr>"}).join("")+"</tbody>";
+return'<tr><td><b>'+d.sym+'</b>'+(d.eod?' <span class="note">EOD</span>':'')+'</td><td class="l sec">'+d.sec+'</td><td class="num">'+d.ltp.toFixed(2)+"</td>"+cell(d.chg)+cell(d.fo)+cell(d.gap)+d.tr.map(cell).join("")+[d.m1,d.m3,d.m6,d.m12].map(cell).join("")+'<td class="num">'+(d.al==null?"–":d.al+"/7")+"</td><td class=\"num\">"+k(d.vol)+"</td>"+yvc(d)+rvc(d.rv5)+rvc(d.rv15)+'<td class="num '+c(d.oic)+'">'+p(d.oic)+'</td><td class="l"><span class="tag '+b[1]+'">'+b[0]+"</span></td></tr>"}).join("")+"</tbody>";
 }else{
 document.getElementById("cnt").textContent="";document.getElementById("sb").style.display="none";var S2=sectors.map(function(n){var a=D.filter(function(d){return d.sec==n});return{sym:n,n:a.length,chg:avg(a,function(d){return d.chg}),fo:avg(a,function(d){return d.fo}),gap:avg(a,function(d){return d.gap}),tr:TF.map(function(_,i){return avg(a,function(d){return d.tr[i]})}),adv:a.filter(function(d){return d.chg>0}).length,rv:avg(a,function(d){return d.rv}),oic:avg(a,function(d){return d.oic})}});
 S2.sort(function(a,b){var x=val(a,sk),y=val(b,sk);return typeof x=="string"?sd*-x.localeCompare(y):(y-x)*sd*-1});
@@ -132,7 +134,7 @@ var API="https://intraday-analysis.daksheshpatelin.workers.dev/api/market"; /* p
 var q3=0,LIVE=false,ALL=[],ALLN=[],UNI="All",IDXSEL=null;
 var UN=["All","Nifty 50","Nifty Next 50","Nifty 100","F&O","Nifty 500","Midcap 150","Smallcap 250","Microcap 250","Total Market","All NSE"];
 function base(p){return API.replace("/api/market",p)}
-function toD(s){var d={sym:s.sym,sec:s.sec,ltp:s.ltp,pc:s.pc,op:s.op,chg:s.chg,fo:s.fo,gap:s.gap,tr:[s.chg,null,null,null,null,null,null],vol:s.vol,rv:null,oi:s.oi,oic:s.oic,al:null,fno:s.fno,m1:s.m1,m3:null,m6:null,m12:s.m12,ix:s.ix||[],eod:s.eod};applyIT(d);return d}
+function toD(s){var d={sym:s.sym,sec:s.sec,ltp:s.ltp,pc:s.pc,op:s.op,chg:s.chg,fo:s.fo,gap:s.gap,tr:[s.chg,null,null,null,null,null,null],vol:s.vol,rv:null,oi:s.oi,oic:s.oic,al:null,fno:s.fno,m1:s.m1,m3:null,m6:null,m12:s.m12,ix:s.ix||[],eod:s.eod,yv:null,rv5:null,rv15:null};applyIT(d);return d}
 function chips(){document.getElementById("un").innerHTML=UN.map(function(u,i){var n=u=="All"?ALL.length:u=="All NSE"?ALLN.length:ALL.filter(function(d){return d.ix.indexOf(u)>=0}).length;return n||u=="All NSE"?'<button class="chip" data-u="'+i+'" aria-pressed="'+(u==UNI&&!IDXSEL)+'">'+u+(n?' <span class="note">'+n+'</span>':'')+'</button>':''}).join("")}
 function fillSec(){sectors.length=0;D.forEach(function(d){if(sectors.indexOf(d.sec)<0)sectors.push(d.sec)});sectors.sort();var cur=se.value;se.innerHTML='<option value="">All sectors</option>'+sectors.map(function(x){return"<option>"+x+"</option>"}).join("");se.value=sectors.indexOf(cur)>=0?cur:""}
 function ibar(){var e=document.getElementById("ib");if(!IDXSEL){e.style.display="none";return}e.style.display="";e.innerHTML='<button class="chip" id="ibk">← All indices</button><b>Index: '+IDXSEL+'</b><span class="note">'+D.length+' stocks</span>'}
@@ -172,16 +174,16 @@ mkt();render();
 }
 document.getElementById("fno").addEventListener("change",render);
 document.getElementById("sb").addEventListener("click",function(e){if(e.target.closest("#bk"))document.querySelector('.tabs button[data-v="sectors"]').click()});
-var IT={},itBusy=false,itTimer=null,ASOF=0;
-function applyIT(d){var x=IT[d.sym];if(!x||!x.v)return;var v=x.v;d.tr[1]=v.h3;d.tr[2]=v.h1;d.tr[3]=v.m15;d.tr[4]=v.m5;d.tr[5]=v.m3;d.tr[6]=v.m1;d.al=d.tr.every(function(z){return z!=null})?d.tr.filter(function(z){return z>0}).length:null}
+var IT={},itBusy=false,itTimer=null,ASOF=0,RB=0;
+function applyIT(d){var x=IT[d.sym];if(!x||!x.v)return;var v=x.v;d.tr[1]=v.h3;d.tr[2]=v.h1;d.tr[3]=v.m15;d.tr[4]=v.m5;d.tr[5]=v.m3;d.tr[6]=v.m1;d.yv=v.yv!=null?v.yv:null;d.rv5=v.r5!=null?v.r5:null;d.rv15=v.r15!=null?v.r15:null;d.al=d.tr.every(function(z){return z!=null})?d.tr.filter(function(z){return z>0}).length:null}
 function idq(rows){if(!API||!rows||itBusy)return;clearTimeout(itTimer);itTimer=setTimeout(function(){runIT(rows)},300)}
 async function runIT(rows){var now=Date.now(),need=rows.filter(function(d){var x=IT[d.sym];return !x||now-x.at>90000}).map(function(d){return d.sym});
 if(!need.length)return;
 if(rows.length>120){ITNOTE=" – pick a sector or index to load intraday trends (more than 120 stocks)";return}
 itBusy=true;
-try{for(var i=0;i<need.length;i+=40){var b=need.slice(i,i+40);var r=await fetch(base("/api/intraday")+"?symbols="+encodeURIComponent(b.join(",")),{cache:"no-store"});var j=await r.json();if(!r.ok||!j.data)throw new Error(j.error||("status "+r.status));
-b.forEach(function(s){var v=j.data[s];IT[s]={at:Date.now(),v:v||null};if(v&&v.asof>ASOF)ASOF=v.asof})}
-ITNOTE=" – intraday trends from Yahoo, as of "+new Date(ASOF*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+" (about 15 min behind)";
+try{for(var i=0;i<need.length;i+=20){var b=need.slice(i,i+20);var r=await fetch(base("/api/intraday")+"?symbols="+encodeURIComponent(b.join(",")),{cache:"no-store"});var j=await r.json();if(!r.ok||!j.data)throw new Error(j.error||("status "+r.status));
+b.forEach(function(s){var v=j.data[s];IT[s]={at:Date.now(),v:v||null};if(v&&v.asof>ASOF)ASOF=v.asof;if(v&&v.rb>RB)RB=v.rb})}
+ITNOTE=" – intraday trends from Yahoo, as of "+new Date(ASOF*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+" (about 15 min behind)"+(RB?"; RVol uses the 5-min bar ending "+new Date(RB*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"");
 D.forEach(applyIT)}
 catch(e){need.forEach(function(s){if(!IT[s])IT[s]={at:Date.now(),v:null}});ITNOTE=" – intraday unavailable ("+e.message+")"}
 itBusy=false;render()}

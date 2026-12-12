@@ -155,24 +155,60 @@ async function getBhav(log) {
   return null;
 }
 
+function rvols(c) {
+  const ts = c.timestamp || [], vo = ((c.indicators || {}).quote || [{}])[0].volume || [], IST = 19800, bars = new Map();
+  ts.forEach((t, i) => {
+    if (vo[i] == null) return;
+    const day = Math.floor((t + IST) / 86400), tod = (t + IST) % 86400;
+    if (!bars.has(day)) bars.set(day, new Map());
+    bars.get(day).set(tod, vo[i]);
+  });
+  const days = [...bars.keys()].sort((a, b) => a - b);
+  if (!days.length) return null;
+  const today = days[days.length - 1], tb = bars.get(today);
+  const rt = (c.meta && c.meta.regularMarketTime) || ts[ts.length - 1];
+  const done = [...tb.keys()].sort((a, b) => a - b).filter((td) => today * 86400 + td - IST + 300 <= rt);
+  if (!done.length) return null;
+  const last = done[done.length - 1], prev = days.slice(0, -1).slice(-20);
+  const avg = (fn) => {
+    const xs = [];
+    prev.forEach((d) => { const v = fn(bars.get(d)); if (v != null) xs.push(v); });
+    return xs.length >= 3 ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+  };
+  const w = (m) => { const a = m.get(last - 600), b = m.get(last - 300), z = m.get(last); return a != null && b != null && z != null ? a + b + z : null; };
+  const a5 = avg((m) => (m.get(last) != null ? m.get(last) : null)), v15 = w(tb), a15 = avg(w);
+  return { r5: a5 > 0 ? tb.get(last) / a5 : null, r15: v15 != null && a15 > 0 ? v15 / a15 : null, rb: today * 86400 + last - IST + 300 };
+}
+
 async function yahoo(sym) {
-  try {
-    const r = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + ".NS?interval=1m&range=1d", { headers: { "User-Agent": UA, "Accept": "application/json" } });
-    if (!r.ok) return null;
-    const c = ((await r.json()).chart || {}).result;
-    if (!c || !c[0]) return null;
-    const ts = c[0].timestamp || [], cl = ((c[0].indicators || {}).quote || [{}])[0].close || [], pts = [];
-    ts.forEach((t, i) => { if (cl[i] != null) pts.push([t, cl[i]]); });
-    if (pts.length < 2) return null;
-    const [lt, lp] = pts[pts.length - 1];
-    const back = (min) => {
-      const target = lt - min * 60;
-      if (pts[0][0] > target + 30) return null;
-      for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= target) return (lp / pts[i][1] - 1) * 100;
-      return null;
-    };
-    return { asof: lt, h3: back(180), h1: back(60), m15: back(15), m5: back(5), m3: back(3), m1: back(1) };
-  } catch (e) { return null; }
+  const base = "https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + ".NS?";
+  const get = async (q) => {
+    try {
+      const r = await fetch(base + q, { headers: { "User-Agent": UA, "Accept": "application/json" } });
+      if (!r.ok) return null;
+      const c = ((await r.json()).chart || {}).result;
+      return c && c[0] ? c[0] : null;
+    } catch (e) { return null; }
+  };
+  const [c1, c5] = await Promise.all([get("interval=1m&range=1d"), get("interval=5m&range=2mo")]);
+  const out = {};
+  if (c1) {
+    const ts = c1.timestamp || [], q = ((c1.indicators || {}).quote || [{}])[0], cl = q.close || [], vo = q.volume || [], pts = [];
+    let yv = 0;
+    ts.forEach((t, i) => { if (cl[i] != null) pts.push([t, cl[i]]); yv += vo[i] || 0; });
+    if (pts.length >= 2) {
+      const [lt, lp] = pts[pts.length - 1];
+      const back = (min) => {
+        const target = lt - min * 60;
+        if (pts[0][0] > target + 30) return null;
+        for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= target) return (lp / pts[i][1] - 1) * 100;
+        return null;
+      };
+      Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5), m3: back(3), m1: back(1) });
+    }
+  }
+  if (c5) { const rv = rvols(c5); if (rv) Object.assign(out, rv); }
+  return Object.keys(out).length ? out : null;
 }
 
 async function buildAll(log) {
@@ -241,7 +277,7 @@ export default {
       });
     }
     if (p === "/api/intraday") {
-      const syms = (url.searchParams.get("symbols") || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 40);
+      const syms = (url.searchParams.get("symbols") || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20);
       if (!syms.length) return new Response(JSON.stringify({ error: "symbols missing" }), { status: 400, headers: CORS });
       return serve(req, ctx, 45, async () => {
         const data = {};
