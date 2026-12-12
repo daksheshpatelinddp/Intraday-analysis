@@ -62,13 +62,13 @@ async function getStatic(log) {
       return r.ok ? await r.text() : "";
     } catch (e) { log.push({ name, status: "error", head: String(e.message || e) }); return ""; }
   };
-  const [a, b] = await Promise.all([
+  const [a, b, c] = await Promise.all([
     get("https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv", "Industry list"),
     get("https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv", "F&O list"),
+    get("https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv", "Total market list"),
   ]);
   const ind = {}, fo = new Set();
-  const A = csv(a);
-  if (A.length) { const hi = A[0].findIndex((x) => /industry/i.test(x)), hs = A[0].findIndex((x) => /^symbol/i.test(x)); A.slice(1).forEach((r) => { if (r[hs]) ind[r[hs]] = r[hi]; }); }
+  [a, c].forEach((txt) => { const A = csv(txt); if (A.length) { const hi = A[0].findIndex((x) => /industry/i.test(x)), hs = A[0].findIndex((x) => /^symbol/i.test(x)); A.slice(1).forEach((r) => { if (r[hs] && !ind[r[hs]]) ind[r[hs]] = r[hi]; }); } });
   const B = csv(b);
   if (B.length) { const hs = B[0].findIndex((x) => /^symbol/i.test(x)); B.slice(1).forEach((r) => { if (r[hs]) fo.add(r[hs]); }); }
   if (Object.keys(ind).length) { STATIC = { ind, fo }; STATIC_T = Date.now(); }
@@ -87,16 +87,25 @@ export default {
     const log = [];
     const ck = await getCookies();
     const [st, oi] = await Promise.all([getStatic(log), nse("/api/live-analysis-oi-spurts-underlyings", ck, log, "OI")]);
-    const cands = [
-      ["/api/NextApi/apiClient/marketWatchApi?functionName=getIndicesData&symbol=500", "Market A"],
-      ["/api/NextApi/apiClient/marketWatchApi?functionName=getIndicesData&symbol=NIFTY%20500", "Market B"],
-    ];
-    let rows = [];
-    for (const [p, n] of cands) {
-      const j = await nse(p, ck, log, n);
-      rows = findRows(j);
-      if (rows.length) break;
-    }
+    const LISTS = [["NIFTY 50", "Nifty 50"], ["NIFTY NEXT 50", "Nifty Next 50"], ["NIFTY 100", "Nifty 100"], ["NIFTY 500", "Nifty 500"], ["NIFTY MIDCAP 150", "Midcap 150"], ["NIFTY SMALLCAP 250", "Smallcap 250"], ["NIFTY MICROCAP 250", "Microcap 250"], ["NIFTY TOTAL MARKET", "Total Market"], ["SECURITIES IN F&O", "F&O"]];
+    const [ai, ...lj] = await Promise.all([
+      nse("/api/allIndices", ck, log, "All indices"),
+      ...LISTS.map(([n]) => nse("/api/NextApi/apiClient/marketWatchApi?functionName=getIndicesData&symbol=" + encodeURIComponent(n), ck, log, n)),
+    ]);
+    const seen = new Set(), rows = [], ixm = {};
+    lj.forEach((j, i) => findRows(j).forEach((x) => {
+      const s = pick(x, ["symbol", "cmSymbol", "symbolName", "identifier"]);
+      if (!s) return;
+      (ixm[s] = ixm[s] || []).push(LISTS[i][1]);
+      if (!seen.has(s)) { seen.add(s); rows.push(x); }
+    }));
+    const indices = [];
+    findRows(ai).forEach((x) => {
+      const name = x.index || x.indexSymbol, ltp = num(x.last), pc = num(x.previousClose), op = num(x.open);
+      if (!name || !(ltp > 0)) return;
+      const chg = num(x.percentChange) != null ? num(x.percentChange) : pc ? (ltp / pc - 1) * 100 : null;
+      indices.push({ n: name, ltp, chg, fo: op > 0 ? (ltp / op - 1) * 100 : null, adv: num(x.advances), dec: num(x.declines) });
+    });
     if (debug) return new Response(JSON.stringify(log, null, 1), { headers: CORS });
 
     const oim = {};
@@ -110,7 +119,7 @@ export default {
       if (!pc && ltp && pch != null) pc = ltp / (1 + pch / 100);
       const op0 = num(pick(x, ["open", "openPrice", "dayOpen"]));
       const op = op0 > 0 ? op0 : null;
-      if (!sym || !(ltp > 0) || !(pc > 0) || /^NIFTY/.test(sym)) return;
+      if (!sym || !(ltp > 0) || !(pc > 0) || /^NIFTY|^SECURITIES/.test(sym)) return;
       const o = oim[sym];
       stocks.push({
         sym, sec: st.ind[sym] || "Other", ltp, pc, op,
@@ -118,7 +127,8 @@ export default {
         fo: op ? (ltp / op - 1) * 100 : null,
         gap: op ? (op / pc - 1) * 100 : null,
         vol: num(pick(x, ["totalTradedVolume", "tradedQuantity", "volume", "totalTradedQty", "tradedVolume"])) || 0,
-        fno: st.fo.has(sym),
+        fno: st.fo.has(sym) || (ixm[sym] || []).includes("F&O"),
+        ix: (ixm[sym] || []).concat(st.fo.has(sym) && !(ixm[sym] || []).includes("F&O") ? ["F&O"] : []),
         m1: num(x.perChange30d), m12: num(x.perChange365d),
         oi: o ? Number(o.latestOI) : null,
         oic: o && o.avgInOI != null ? Number(o.avgInOI) : null,
@@ -129,7 +139,7 @@ export default {
       const why = log.map((l) => l.name + " " + l.status + (l.rows != null ? " rows " + l.rows : "")).join(", ");
       return new Response(JSON.stringify({ error: "No stock data (" + why + ")", log }), { status: 502, headers: CORS });
     }
-    const res = new Response(JSON.stringify({ ts: new Date().toISOString(), oiOk: !!oi, stocks }), { headers: { ...CORS, "Cache-Control": "public, max-age=20" } });
+    const res = new Response(JSON.stringify({ ts: new Date().toISOString(), oiOk: !!oi, stocks, indices }), { headers: { ...CORS, "Cache-Control": "public, max-age=20" } });
     ctx.waitUntil(cache.put(key, res.clone()));
     return res;
   },
