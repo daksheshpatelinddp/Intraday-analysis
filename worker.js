@@ -160,6 +160,7 @@ function rvols(c) {
   ts.forEach((t, i) => {
     if (vo[i] == null) return;
     const day = Math.floor((t + IST) / 86400), tod = (t + IST) % 86400;
+    if (tod < 33300 || tod >= 55800) return;
     if (!bars.has(day)) bars.set(day, new Map());
     bars.get(day).set(tod, vo[i]);
   });
@@ -180,7 +181,7 @@ function rvols(c) {
   const cd = (m) => { let t = 0, n = 0; m.forEach((v, td) => { if (td <= last) { t += v; n++; } }); return n === tn ? t : null; };
   const ad = avg(cd), vd = cd(tb);
   const a5 = avg((m) => (m.get(last) != null ? m.get(last) : null)), v15 = w(tb), a15 = avg(w);
-  return { r5: a5 > 0 ? tb.get(last) / a5 : null, r15: v15 != null && a15 > 0 ? v15 / a15 : null, rd: vd != null && ad > 0 ? vd / ad : null, rb: today * 86400 + last - IST + 300 };
+  return { r5: a5 > 0 ? tb.get(last) / a5 : null, r15: v15 != null && a15 > 0 ? v15 / a15 : null, rd: vd != null && ad > 0 ? vd / ad : null, nd: prev.length, bt: String(Math.floor(last / 3600)).padStart(2, "0") + ":" + String(Math.floor((last % 3600) / 60)).padStart(2, "0"), rb: today * 86400 + last - IST + 300 };
 }
 
 async function yahoo(sym) {
@@ -214,7 +215,7 @@ async function yahoo(sym) {
       Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5), m3: back(3), m1: back(1) });
     }
   }
-  if (c5 && !c5.err) { const rv = rvols(c5); if (rv) Object.assign(out, rv); else out.e5 = "not enough 5-minute history"; }
+  if (c5 && !c5.err) { const rv = rvols(c5); if (rv) { Object.assign(out, rv); if (rv.r5 == null) out.e5 = "no matching history (earlier sessions " + rv.nd + ", bar " + rv.bt + ")"; } else out.e5 = "no completed 5-minute bar"; }
   else if (c5) out.e5 = c5.err;
   return Object.keys(out).some((k) => k !== "e5") ? out : null;
 }
