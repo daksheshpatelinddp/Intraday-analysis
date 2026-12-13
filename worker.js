@@ -252,7 +252,7 @@ async function yhist(sym) {
   } catch (e) { return null; }
 }
 
-const dec = (t) => String(t).replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+const dec = (t) => String(t).replace(/&nbsp;/g, " ").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 const clean = (t) => dec(String(t).replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 
 async function getFund(sym) {
@@ -263,20 +263,46 @@ async function getFund(sym) {
   if (!ul) throw new Error("Could not read the Screener page for " + sym);
   const ratios = [...ul.matchAll(/<li[^>]*>\s*<span class="name">([\s\S]*?)<\/span>([\s\S]*?)<\/li>/g)].map((m) => ({ n: clean(m[1]), v: clean(m[2]) }));
   const list = (cls) => { const b = (h.match(new RegExp('<div class="' + cls + '">([\\s\\S]*?)</div>')) || [])[1] || ""; return [...b.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => clean(m[1])).filter(Boolean).slice(0, 6); };
-  return { name: clean((h.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] || ""), ratios, pros: list("pros"), cons: list("cons"), url: r.url };
+  const about = clean((h.match(/<div class="sub show-more-box about"[^>]*>([\s\S]*?)<\/div>/) || [])[1] || "").slice(0, 700);
+  const qs = (h.match(/<section id="quarters"[\s\S]*?<table[^>]*>([\s\S]*?)<\/table>/) || [])[1] || "";
+  const cells = (row) => [...row.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((x) => clean(x[1]).replace(/\s*\+$/, ""));
+  const heads = cells((qs.match(/<thead>([\s\S]*?)<\/thead>/) || [])[1] || "");
+  const rows = [...((qs.match(/<tbody>([\s\S]*?)<\/tbody>/) || [])[1] || "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => cells(m[1])).filter((x) => x.length > 1);
+  const keep = (x) => [x[0]].concat(x.slice(1).slice(-6));
+  return { name: clean((h.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] || ""), ratios, about, pros: list("pros"), cons: list("cons"), quarters: rows.length ? { heads: keep(heads.length ? heads : [""].concat(rows[0].slice(1))), rows: rows.map(keep) } : null, url: r.url };
+}
+
+function parseRss(xml) {
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 20).map((m) => {
+    const g = (tag) => { const x = m[1].match(new RegExp("<" + tag + "[^>]*>([\\s\\S]*?)</" + tag + ">")); return x ? dec(x[1]).trim() : ""; };
+    const src = g("source") || g("News:Source");
+    let t = g("title"), l = g("link");
+    if (src && t.endsWith(" - " + src)) t = t.slice(0, -(src.length + 3));
+    const u = l.match(/[?&]url=([^&]+)/);
+    if (/bing\.com\/news\/apiclick/.test(l) && u) { try { l = decodeURIComponent(u[1]); } catch (_) {} }
+    return { t: clean(t), l, d: g("pubDate"), s: clean(src) };
+  }).filter((x) => x.t && x.l);
 }
 
 async function getNews(sym, name) {
-  const q = (name ? '"' + name + '" OR ' + sym : sym + " NSE stock") + " when:14d";
-  const r = await fetch("https://news.google.com/rss/search?q=" + encodeURIComponent(q) + "&hl=en-IN&gl=IN&ceid=IN:en", { headers: { "User-Agent": UA, "Accept": "application/rss+xml,*/*" } });
-  if (!r.ok) throw new Error("Google News returned " + r.status);
-  const xml = await r.text();
-  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 20).map((m) => {
-    const g = (tag) => { const x = m[1].match(new RegExp("<" + tag + "[^>]*>([\\s\\S]*?)</" + tag + ">")); return x ? dec(x[1]).trim() : ""; };
-    const src = g("source"); let t = g("title");
-    if (src && t.endsWith(" - " + src)) t = t.slice(0, -(src.length + 3));
-    return { t, l: g("link"), d: g("pubDate"), s: src };
-  });
+  const gq = (name ? '"' + name + '" OR ' + sym : sym + " NSE stock") + " when:14d";
+  const bq = (name ? name + " " + sym : sym + " NSE") + " share";
+  const sources = [
+    ["Google News", "https://news.google.com/rss/search?q=" + encodeURIComponent(gq) + "&hl=en-IN&gl=IN&ceid=IN:en"],
+    ["Bing News", "https://www.bing.com/news/search?q=" + encodeURIComponent(bq) + "&format=rss&mkt=en-IN"],
+    ["Yahoo Finance", "https://feeds.finance.yahoo.com/rss/2.0/headline?s=" + encodeURIComponent(sym) + ".NS&region=IN&lang=en-IN"],
+  ];
+  const why = [];
+  for (const [n, u] of sources) {
+    try {
+      const r = await fetch(u, { headers: { "User-Agent": UA, "Accept": "application/rss+xml,text/xml,*/*", "Accept-Language": "en-IN,en;q=0.9" } });
+      if (!r.ok) { why.push(n + " " + r.status); continue; }
+      const items = parseRss(await r.text());
+      if (items.length) return { items, from: n };
+      why.push(n + " no items");
+    } catch (e) { why.push(n + " " + String(e.message || e)); }
+  }
+  throw new Error("No news source answered (" + why.join(", ") + ")");
 }
 
 async function buildAll(log) {
@@ -385,7 +411,7 @@ export default {
     if (p === "/api/news") {
       const sym = (url.searchParams.get("symbol") || "").trim(), name = (url.searchParams.get("name") || "").trim();
       if (!sym) return new Response(JSON.stringify({ error: "symbol missing" }), { status: 400, headers: CORS });
-      return serve(req, ctx, 600, async () => ({ news: await getNews(sym, name) }));
+      return serve(req, ctx, 600, async () => { const n = await getNews(sym, name); return { news: n.items, from: n.from }; });
     }
     if (p === "/api/all") return serve(req, ctx, 60, () => buildAll([]));
     return new Response(JSON.stringify({ ok: true, use: ["/api/market", "/api/index?name=NIFTY BANK", "/api/all"], debug: "/api/market?debug=1" }), { headers: CORS });
