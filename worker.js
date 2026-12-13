@@ -305,6 +305,59 @@ async function getNews(sym, name) {
   throw new Error("No news source answered (" + why.join(", ") + ")");
 }
 
+async function ychart(sym, q) {
+  try {
+    const r = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + ".NS?" + q, { headers: { "User-Agent": UA, "Accept": "application/json" } });
+    if (!r.ok) return null;
+    const c = ((await r.json()).chart || {}).result;
+    return c && c[0] ? c[0] : null;
+  } catch (e) { return null; }
+}
+
+function swings(hi, lo, ts, N) {
+  const H = [], L = [];
+  for (let i = N; i < ts.length - N; i++) {
+    let ph = hi[i] != null, pl = lo[i] != null;
+    for (let k = 1; k <= N && (ph || pl); k++) {
+      if (hi[i - k] == null || hi[i + k] == null || hi[i] <= hi[i - k] || hi[i] < hi[i + k]) ph = false;
+      if (lo[i - k] == null || lo[i + k] == null || lo[i] >= lo[i - k] || lo[i] > lo[i + k]) pl = false;
+    }
+    if (ph) H.push([ts[i], hi[i]]);
+    if (pl) L.push([ts[i], lo[i]]);
+  }
+  return { H, L };
+}
+
+function trendOf(H, L) {
+  const h = H.slice(-3).map((x) => x[1]), l = L.slice(-3).map((x) => x[1]);
+  if (h.length < 2 || l.length < 2) return "Not enough swings";
+  const up = (a) => a.every((v, i) => i === 0 || v > a[i - 1]), dn = (a) => a.every((v, i) => i === 0 || v < a[i - 1]);
+  if (up(h) && up(l)) return "Uptrend (higher highs, higher lows)";
+  if (dn(h) && dn(l)) return "Downtrend (lower highs, lower lows)";
+  return "Sideways or mixed";
+}
+
+async function getLevels(sym) {
+  const [d, h, m] = await Promise.all([ychart(sym, "interval=1d&range=1y"), ychart(sym, "interval=60m&range=1mo"), ychart(sym, "interval=15m&range=10d")]);
+  const pack = (c) => {
+    if (!c) return null;
+    const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], { H, L } = swings(q.high || [], q.low || [], ts, 3);
+    return { trend: trendOf(H, L), hs: H.slice(-8), ls: L.slice(-8) };
+  };
+  const out = { d: pack(d), h: pack(h), m15: pack(m), pd: null, w52: null };
+  if (!out.d && !out.h && !out.m15) throw new Error("Yahoo returned no price history for " + sym);
+  if (d) {
+    const ts = d.timestamp || [], q = ((d.indicators || {}).quote || [{}])[0], hi = q.high || [], lo = q.low || [], cl = q.close || [];
+    const idx = ts.map((t, i) => i).filter((i) => hi[i] != null && lo[i] != null);
+    if (idx.length > 2) {
+      const day = (t) => Math.floor((t + 19800) / 86400), li = idx[idx.length - 1], pi = day(ts[li]) === day(Date.now() / 1000) ? idx[idx.length - 2] : li;
+      out.pd = { h: hi[pi], l: lo[pi], c: cl[pi] };
+      out.w52 = { h: Math.max(...idx.map((i) => hi[i])), l: Math.min(...idx.map((i) => lo[i])) };
+    }
+  }
+  return out;
+}
+
 async function buildAll(log) {
   const ck = await getCookies();
   const live = await getLive(ck, log);
@@ -412,6 +465,11 @@ export default {
       const sym = (url.searchParams.get("symbol") || "").trim(), name = (url.searchParams.get("name") || "").trim();
       if (!sym) return new Response(JSON.stringify({ error: "symbol missing" }), { status: 400, headers: CORS });
       return serve(req, ctx, 600, async () => { const n = await getNews(sym, name); return { news: n.items, from: n.from }; });
+    }
+    if (p === "/api/levels") {
+      const sym = (url.searchParams.get("symbol") || "").trim();
+      if (!sym) return new Response(JSON.stringify({ error: "symbol missing" }), { status: 400, headers: CORS });
+      return serve(req, ctx, 300, () => getLevels(sym));
     }
     if (p === "/api/all") return serve(req, ctx, 60, () => buildAll([]));
     return new Response(JSON.stringify({ ok: true, use: ["/api/market", "/api/index?name=NIFTY BANK", "/api/all"], debug: "/api/market?debug=1" }), { headers: CORS });

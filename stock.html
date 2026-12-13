@@ -34,13 +34,32 @@ tr.k td{font-weight:600}
 .cards table{min-width:0}.cards td:first-child{position:static;color:var(--mu)}
 .cards h2{margin:0 0 6px}
 .up{color:var(--up)}.dn{color:var(--dn)}
+.fr{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}.fr label{display:flex;flex-direction:column;font-size:12px;color:var(--mu);gap:3px}
+.fr input,.fr select{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;width:140px}
+#plan table{min-width:0}#plan td:first-child{position:static}#plan td,#plan th{white-space:normal}
 .news a{display:block;text-decoration:none;color:var(--tx);padding:9px 0;border-bottom:1px solid var(--bd)}
 .news a:last-child{border-bottom:0}
 .news a:hover b{color:var(--ac)}
 </style></head><body>
 <header><a href="./" class="mu">&larr; Back to scanner</a><h1 id="h"></h1><div class="mu" id="sub"></div></header>
 <div class="tabs"><button data-t="tech" aria-pressed="true">Technical</button><button data-t="scr" aria-pressed="false">Screener</button><button data-t="news" aria-pressed="false">News</button><a id="open" class="go" target="_blank" rel="noopener">Open full Screener &#8599;</a></div>
+<div id="techw">
 <div class="panel" id="tech">Loading technical data&hellip;</div>
+<div class="panel" id="plan">
+<h2 style="margin-top:0">Support and resistance (Dow theory swing levels)</h2>
+<div id="lv" class="tw">Loading levels&hellip;</div>
+<p class="mu" style="margin:6px 0 0">A swing high or low is a peak or trough with 3 lower (or higher) bars on each side. Higher highs with higher lows is an uptrend, lower highs with lower lows is a downtrend. Levels come from Yahoo, about 15 min behind.</p>
+<h2>Trade planner</h2>
+<div class="fr">
+<label>Side<select id="pside"><option value="long">Long</option><option value="short">Short</option></select></label>
+<label>Entry<input id="pent" type="number" step="0.05" inputmode="decimal"></label>
+<label>Stop loss<input id="pstp" type="number" step="0.05" inputmode="decimal"></label>
+<label>Reward : risk (1 :)<input id="prr" type="number" step="0.5" value="2" inputmode="decimal"></label>
+<label>Risk per trade, Rs (optional)<input id="prk" type="number" step="10" inputmode="decimal"></label>
+</div>
+<div id="pout"></div>
+</div>
+</div>
 <div class="panel" id="scr" style="display:none">Loading Screener overview&hellip;</div>
 <div class="panel" id="news" style="display:none">Loading news&hellip;</div>
 <div class="links" id="lk"></div>
@@ -52,7 +71,7 @@ function $(i){return document.getElementById(i)}
 document.title=sym+" - Screener and news";$("h").textContent=sym||"No stock selected";
 var SCR="https://www.screener.in/company/"+E+"/";$("open").href=SCR;
 $("lk").innerHTML='<a class="btn" target="_blank" rel="noopener" href="https://www.nseindia.com/get-quotes/equity?symbol='+E+'">NSE announcements</a><a class="btn" target="_blank" rel="noopener" href="https://news.google.com/search?q='+encodeURIComponent(sym+" share")+'&hl=en-IN&gl=IN&ceid=IN:en">More news on Google</a>';
-document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-pressed",x==b)});$("tech").style.display=b.dataset.t=="tech"?"":"none";$("scr").style.display=b.dataset.t=="scr"?"":"none";$("news").style.display=b.dataset.t=="news"?"":"none"}});
+document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-pressed",x==b)});$("techw").style.display=b.dataset.t=="tech"?"":"none";$("scr").style.display=b.dataset.t=="scr"?"":"none";$("news").style.display=b.dataset.t=="news"?"":"none"}});
 function list(c,t,a){return a&&a.length?'<div class="'+c+'"><h2>'+t+'</h2><ul>'+a.map(function(x){return"<li>"+esc(x)+"</li>"}).join("")+"</ul></div>":""}
 var KEY=/^(Sales|Net Profit|OPM|EPS)/;
 function qtable(q){if(!q||!q.rows.length)return"";return'<h2>Quarterly results <span class="mu">(Rs. crore, latest 6 quarters)</span></h2><div class="tw"><table><thead><tr>'+q.heads.map(function(x){return"<th>"+esc(x)+"</th>"}).join("")+"</tr></thead><tbody>"+q.rows.map(function(r){return'<tr class="'+(KEY.test(r[0])?"k":"")+'">'+r.map(function(x){return"<td>"+esc(x)+"</td>"}).join("")+"</tr>"}).join("")+"</tbody></table></div>"}
@@ -71,7 +90,7 @@ var m=res[0].status=="fulfilled"?res[0].value.stocks.find(function(x){return x.s
 if(!m){try{m=(await jget("/api/all")).stocks.find(function(x){return x.sym==sym})}catch(e){}}
 var it=res[1].status=="fulfilled"?res[1].value.data[sym]:null,hs=res[2].status=="fulfilled"?res[2].value.data[sym]:null;
 if(!m&&!it){$("tech").innerHTML="No data found for "+esc(sym)+". Check the symbol or try again in a minute.";busy=false;return}
-m=m||{};it=it||{};hs=hs||{};
+m=m||{};it=it||{};hs=hs||{};if(m.ltp!=null){LTP=m.ltp;prefill();drawLevels();calc()}
 var h=[];
 h.push(card("Price",[["Last price",m.ltp!=null?m.ltp.toFixed(2):"–"],["Previous close",m.pc!=null?m.pc.toFixed(2):"–"],["Today’s open",m.op!=null?m.op.toFixed(2):"–"],["Change from previous close",pc(m.chg)],["Change from open",pc(m.fo)],["Gap at open",pc(m.gap)]]));
 h.push(card("Trend: day and intraday",[["1D",pc(m.chg)],["3H",pc(it.h3)],["1H",pc(it.h1)],["15m",pc(it.m15)],["5m",pc(it.m5)],["3m",pc(it.m3)],["1m",pc(it.m1)]]));
@@ -86,6 +105,36 @@ $("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style=
 catch(e){$("tech").innerHTML="Could not load technical data ("+esc(e.message)+")."}
 busy=false}
 
+var LTP=null,LV=null;
+function f2(v){return Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function dd(a,tol){var o=[];a.forEach(function(x){if(!o.length||Math.abs(x-o[o.length-1])/x>tol)o.push(x)});return o}
+function near(arr,ref,above,n){var a=(arr||[]).map(function(x){return x[1]}).filter(function(p){return above?p>ref:p<ref});a.sort(function(x,y){return above?x-y:y-x});return dd(a,.002).slice(0,n)}
+function lvTxt(a,ref){return a.length?a.map(function(p){return"<b>"+f2(p)+'</b> <span class="mu">'+(p>ref?"+":"")+((p/ref-1)*100).toFixed(1)+"%</span>"}).join("<br>"):'<span class="mu">none</span>'}
+async function loadLevels(){try{LV=await jget("/api/levels?symbol="+E)}catch(e){LV={error:e.message}}drawLevels();calc()}
+function drawLevels(){var o=$("lv");if(!LV){return}if(LV.error){o.textContent="Could not load levels ("+LV.error+").";return}
+var ref=LTP;if(ref==null){o.textContent="Waiting for the live price…";return}
+var rows=[["Daily","d"],["Hourly","h"],["15 min","m15"]].map(function(t){var x=LV[t[1]];return x?"<tr><td>"+t[0]+"</td><td>"+esc(x.trend)+"</td><td>"+lvTxt(near(x.hs,ref,true,3),ref)+"</td><td>"+lvTxt(near(x.ls,ref,false,3),ref)+"</td></tr>":""}).join("");
+var ex="";if(LV.pd)ex+="<tr><td>Previous day</td><td></td><td>High <b>"+f2(LV.pd.h)+"</b></td><td>Low <b>"+f2(LV.pd.l)+"</b> &nbsp; Close <b>"+f2(LV.pd.c)+"</b></td></tr>";
+if(LV.w52)ex+="<tr><td>52 weeks</td><td></td><td>High <b>"+f2(LV.w52.h)+"</b></td><td>Low <b>"+f2(LV.w52.l)+"</b></td></tr>";
+o.innerHTML="<table><thead><tr><th>Timeframe</th><th>Dow trend</th><th>Resistance above</th><th>Support below</th></tr></thead><tbody>"+rows+ex+"</tbody></table>"}
+function prefill(){var e=$("pent");if(!e.dataset.t&&LTP!=null&&!e.value)e.value=LTP.toFixed(2)}
+function saveP(){try{localStorage.setItem("plan_v1",JSON.stringify({s:$("pside").value,r:$("prr").value,k:$("prk").value}))}catch(e){}}
+function loadP(){try{var p=JSON.parse(localStorage.getItem("plan_v1")||"null");if(p){$("pside").value=p.s||"long";$("prr").value=p.r||2;$("prk").value=p.k||""}}catch(e){}}
+function calc(){var o=$("pout");if(!o)return;var long=$("pside").value=="long",en=+$("pent").value,sl=+$("pstp").value,rr=+$("prr").value||2,rk=+$("prk").value;saveP();
+if(!en||!sl){o.innerHTML='<span class="mu">Enter entry and stop loss to see the target.</span>';return}
+if(long?sl>=en:sl<=en){o.innerHTML='<span class="dn">Stop loss must be '+(long?"below":"above")+" entry for a "+(long?"long":"short")+" trade.</span>";return}
+var risk=Math.abs(en-sl),tg=long?en+rr*risk:en-rr*risk,q=rk>0?Math.floor(rk/risk):null;
+var rowsA=[["Risk per share",f2(risk)+" ("+(risk/en*100).toFixed(2)+"%)"],["Target at 1 : "+rr,"<b>"+f2(tg)+"</b> ("+(long?"+":"-")+(rr*risk/en*100).toFixed(2)+"%)"]];
+if(q!=null){rowsA.push(["Quantity for your risk",q>0?q+" shares":"Risk too small for one share"]);if(q>0){rowsA.push(["Loss if stop hits","Rs "+f2(q*risk)]);rowsA.push(["Profit at target","Rs "+f2(q*risk*rr)])}}
+var lv=[];
+if(LV&&!LV.error){var add=function(p,l){if(p==null||(long?p<=en:p>=en))return;lv.push({p:p,l:l})};
+[["d","Daily"],["h","Hourly"],["m15","15m"]].forEach(function(t){var x=LV[t[0]];if(x)(long?x.hs:x.ls).forEach(function(z){add(z[1],t[1]+" swing "+(long?"high":"low"))})});
+if(LV.pd)add(long?LV.pd.h:LV.pd.l,long?"Previous day high":"Previous day low");if(LV.w52)add(long?LV.w52.h:LV.w52.l,long?"52-week high":"52-week low");
+lv.sort(function(a,b){return long?a.p-b.p:b.p-a.p});var m=[];lv.forEach(function(x){var l=m[m.length-1];if(l&&Math.abs(x.p-l.p)/x.p<.002){l.l+=" + "+x.l}else m.push({p:x.p,l:x.l})});lv=m.slice(0,8)}
+var note="";if(lv.length){var blk=lv.filter(function(x){return Math.abs(x.p-en)/risk<rr})[0];note=blk?'<p class="dn" style="margin:8px 0 4px">The nearest level, '+f2(blk.p)+" ("+esc(blk.l)+"), is only 1 : "+(Math.abs(blk.p-en)/risk).toFixed(1)+" away, before your 1 : "+rr+" target.</p>":'<p class="up" style="margin:8px 0 4px">No swing level sits between entry and your 1 : '+rr+" target.</p>"}
+var tb="";if(lv.length)tb='<h2>Levels in the way ('+(long?"resistance above entry":"support below entry")+")</h2><table><thead><tr><th>Level</th><th>From</th><th>Reward : risk</th><th></th></tr></thead><tbody>"+lv.map(function(x){var r=Math.abs(x.p-en)/risk;return"<tr><td><b>"+f2(x.p)+"</b></td><td>"+esc(x.l)+"</td><td>1 : "+r.toFixed(2)+"</td><td>"+(r<rr?'<span class="dn">before target</span>':'<span class="up">beyond target</span>')+"</td></tr>"}).join("")+"</tbody></table>";
+o.innerHTML="<table><tbody>"+rowsA.map(function(r){return"<tr><td>"+r[0]+'</td><td style="text-align:right">'+r[1]+"</td></tr>"}).join("")+"</tbody></table>"+note+tb}
+loadP();["pside","pent","pstp","prr","prk"].forEach(function(i){$(i).addEventListener("input",function(){if(i=="pent")$(i).dataset.t=1;calc()});$(i).addEventListener("change",calc)});
 async function go(){var name="";
 if(!sym){$("scr").textContent="Open this page from the scanner by tapping a stock.";$("news").textContent="";return}
 try{var r=await fetch(API+"/api/fund?symbol="+E);var j=await r.json();if(!r.ok||j.error)throw new Error(j.error||("status "+r.status));
@@ -95,5 +144,5 @@ catch(e){$("scr").innerHTML="Could not load the overview here ("+esc(e.message)+
 try{var r2=await fetch(API+"/api/news?symbol="+E+"&name="+encodeURIComponent(name));var k=await r2.json();if(!r2.ok||k.error)throw new Error(k.error||("status "+r2.status));
 $("news").innerHTML=k.news.length?'<div class="news">'+k.news.map(function(n){var d=n.d?new Date(n.d).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";return'<a target="_blank" rel="noopener" href="'+esc(n.l)+'"><b>'+esc(n.t)+'</b><div class="mu">'+esc(n.s)+(n.s&&d?" - ":"")+d+"</div></a>"}).join("")+'</div><div class="mu" style="margin-top:8px">News from '+esc(k.from||"web")+"</div>":"No recent news found."}
 catch(e){$("news").innerHTML="Could not load news here ("+esc(e.message)+"). Use the More news on Google button below."}}
-go();loadTech();setInterval(loadTech,60000);
+go();loadTech();setInterval(loadTech,60000);loadLevels();setInterval(loadLevels,300000);
 </script></body></html>
