@@ -51,14 +51,11 @@ tr.k td{font-weight:600}
 <p class="mu" style="margin:6px 0 0">A swing high or low is a peak or trough with 3 lower (or higher) bars on each side. Higher highs with higher lows is an uptrend, lower highs with lower lows is a downtrend. A level price has broken often flips role: an old resistance below price becomes support, and an old support above price becomes resistance. Levels come from Yahoo, about 15 min behind.</p>
 <h2>Trade planner</h2>
 <div class="fr">
-<label>Side<select id="pside"><option value="long">Long</option><option value="short">Short</option></select></label>
-<label>Entry<input id="pent" type="number" step="0.05" inputmode="decimal"></label>
+<label>Capital (Rs)<input id="pcap" type="number" step="1000" inputmode="decimal"></label>
+<label>Entry price<input id="pent" type="number" step="0.05" inputmode="decimal"></label>
 <label>Stop loss<input id="pstp" type="number" step="0.05" inputmode="decimal"></label>
-<label>Reward : risk (1 :)<input id="prr" type="number" step="0.5" value="2" inputmode="decimal"></label>
-<label>Capital, Rs<input id="pcap" type="number" step="1000" inputmode="decimal"></label>
-<label>Daily risk, % of capital<input id="pdr" type="number" step="0.25" value="1" inputmode="decimal"></label>
-<label>Max trades per day<input id="ptr" type="number" step="1" value="2" inputmode="numeric"></label>
 </div>
+<div class="mu">Target 1 : 2. Risk per day is 1% of capital, split over 2 trades, so each trade risks 0.5% of capital. Long if the stop is below entry, short if above.</div>
 <div id="pout"></div>
 </div>
 </div>
@@ -118,25 +115,25 @@ var ref=LTP;if(ref==null){o.textContent="Waiting for the live price…";return}
 var rows=[["Daily","d"],["Hourly","h"],["15 min","m15"]].map(function(t){var x=LV[t[1]];return x?"<tr><td>"+t[0]+"</td><td>"+esc(x.trend)+"</td><td>"+lvTxt(near((x.hs||[]).concat(x.ls||[]),ref,true,3),ref)+"</td><td>"+lvTxt(near((x.hs||[]).concat(x.ls||[]),ref,false,3),ref)+"</td></tr>":""}).join("");
 var ex="";if(LV.pd)ex+="<tr><td>Previous day</td><td></td><td>High <b>"+f2(LV.pd.h)+"</b></td><td>Low <b>"+f2(LV.pd.l)+"</b> &nbsp; Close <b>"+f2(LV.pd.c)+"</b></td></tr>";
 if(LV.w52)ex+="<tr><td>52 weeks</td><td></td><td>High <b>"+f2(LV.w52.h)+"</b></td><td>Low <b>"+f2(LV.w52.l)+"</b></td></tr>";
-o.innerHTML="<table><thead><tr><th>Timeframe</th><th>Dow trend</th><th>Resistance above</th><th>Support below</th></tr></thead><tbody>"+rows+ex+"</tbody></table>"}
+o.innerHTML="<table><thead><tr><th>Timeframe</th><th>Dow trend</th><th>Resistance above price (long targets)</th><th>Support below price (short targets)</th></tr></thead><tbody>"+rows+ex+"</tbody></table>"}
 function prefill(){var e=$("pent");if(!e.dataset.t&&LTP!=null&&!e.value)e.value=LTP.toFixed(2)}
-function saveP(){try{localStorage.setItem("plan_v1",JSON.stringify({s:$("pside").value,r:$("prr").value,c:$("pcap").value,d:$("pdr").value,t:$("ptr").value}))}catch(e){}}
-function loadP(){try{var p=JSON.parse(localStorage.getItem("plan_v1")||"null");if(p){$("pside").value=p.s||"long";$("prr").value=p.r||2;$("pcap").value=p.c||"";$("pdr").value=p.d||1;$("ptr").value=p.t||2}}catch(e){}}
-function calc(){var o=$("pout");if(!o)return;var long=$("pside").value=="long",en=+$("pent").value,sl=+$("pstp").value,rr=+$("prr").value||2,cap=+$("pcap").value,dr=+$("pdr").value||1,tr=Math.max(1,Math.floor(+$("ptr").value)||2),rk=cap>0?cap*dr/100/tr:0;saveP();
-if(!en||!sl){o.innerHTML='<span class="mu">Enter entry and stop loss to see the target.</span>';return}
-if(long?sl>=en:sl<=en){o.innerHTML='<span class="dn">Stop loss must be '+(long?"below":"above")+" entry for a "+(long?"long":"short")+" trade.</span>";return}
-var risk=Math.abs(en-sl),tg=long?en+rr*risk:en-rr*risk,q=rk>0?Math.floor(rk/risk):null;
-var rowsA=[["Risk per share",f2(risk)+" ("+(risk/en*100).toFixed(2)+"%)"],["Target at 1 : "+rr,"<b>"+f2(tg)+"</b> ("+(long?"+":"-")+(rr*risk/en*100).toFixed(2)+"%)"]];
-if(rk>0){rowsA.push(["Daily risk ("+dr+"% of capital)","Rs "+f2(cap*dr/100)]);rowsA.push(["Risk per trade (split over "+tr+" trades)","Rs "+f2(rk)]);rowsA.push(["Quantity",q>0?"<b>"+q+" shares</b>":"Risk too small for one share"]);if(q>0){rowsA.push(["Position value","Rs "+f2(q*en)+(q*en>cap?' <span class="dn">(more than your capital, needs leverage)</span>':"")]);rowsA.push(["Loss if stop hits","Rs "+f2(q*risk)]);rowsA.push(["Profit at target","Rs "+f2(q*risk*rr)])}}else rowsA.push(["Quantity",'<span class="mu">Enter your capital to size the trade</span>']);
+function saveP(){try{localStorage.setItem("plan_v2",$("pcap").value)}catch(e){}}
+function loadP(){try{var c=localStorage.getItem("plan_v2");if(c)$("pcap").value=c}catch(e){}}
+function calc(){var o=$("pout");if(!o)return;var cap=+$("pcap").value,en=+$("pent").value,sl=+$("pstp").value,rr=2;saveP();
+if(!cap||!en||!sl){o.innerHTML='<span class="mu">Enter capital, entry price and stop loss.</span>';return}
+if(en===sl){o.innerHTML='<span class="dn">Entry and stop loss cannot be the same.</span>';return}
+var long=sl<en,risk=Math.abs(en-sl),tg=long?en+rr*risk:en-rr*risk,day=cap*.01,trade=day/2,q=Math.floor(trade/risk);
+var rowsA=[["Direction",long?'<span class="up">Long</span>':'<span class="dn">Short</span>'],["Risk per day (1% of capital)","Rs "+f2(day)],["Risk per trade (half of day risk)","Rs "+f2(trade)],["Risk per share",f2(risk)+" ("+(risk/en*100).toFixed(2)+"%)"],["Quantity",q>0?"<b>"+q+" shares</b>":'<span class="dn">0 (risk per share is larger than risk per trade)</span>'],["Target at 1 : 2","<b>"+f2(tg)+"</b> ("+(long?"+":"-")+(rr*risk/en*100).toFixed(2)+"%)"]];
+if(q>0){rowsA.push(["Loss if stop hits","Rs "+f2(q*risk)]);rowsA.push(["Profit at target","Rs "+f2(q*risk*rr)]);rowsA.push(["Position value","Rs "+f2(q*en)+" ("+(q*en/cap*100).toFixed(0)+"% of capital)"])}
 var lv=[];
 if(LV&&!LV.error){var add=function(p,l){if(p==null||(long?p<=en:p>=en))return;lv.push({p:p,l:l})};
-[["d","Daily"],["h","Hourly"],["m15","15m"]].forEach(function(t){var x=LV[t[0]];if(x){(x.hs||[]).forEach(function(z){add(z[1],t[1]+" swing high")});(x.ls||[]).forEach(function(z){add(z[1],t[1]+" swing low")})}});
-if(LV.pd){add(LV.pd.h,"Previous day high");add(LV.pd.l,"Previous day low");add(LV.pd.c,"Previous day close")}if(LV.w52){add(LV.w52.h,"52-week high");add(LV.w52.l,"52-week low")}
+[["d","Daily"],["h","Hourly"],["m15","15m"]].forEach(function(t){var x=LV[t[0]];if(x)(long?x.hs:x.ls).forEach(function(z){add(z[1],t[1]+" swing "+(long?"high":"low"))})});
+if(LV.pd)add(long?LV.pd.h:LV.pd.l,long?"Previous day high":"Previous day low");if(LV.w52)add(long?LV.w52.h:LV.w52.l,long?"52-week high":"52-week low");
 lv.sort(function(a,b){return long?a.p-b.p:b.p-a.p});var m=[];lv.forEach(function(x){var l=m[m.length-1];if(l&&Math.abs(x.p-l.p)/x.p<.002){l.l+=" + "+x.l}else m.push({p:x.p,l:x.l})});lv=m.slice(0,8)}
-var note="";if(lv.length){var blk=lv.filter(function(x){return Math.abs(x.p-en)/risk<rr})[0];note=blk?'<p class="dn" style="margin:8px 0 4px">The nearest level, '+f2(blk.p)+" ("+esc(blk.l)+"), is only 1 : "+(Math.abs(blk.p-en)/risk).toFixed(1)+" away, before your 1 : "+rr+" target.</p>":'<p class="up" style="margin:8px 0 4px">No swing level sits between entry and your 1 : '+rr+" target.</p>"}
-var tb="";if(lv.length)tb='<h2>Levels in the way ('+(long?"resistance above entry":"support below entry")+")</h2><table><thead><tr><th>Level</th><th>From</th><th>Reward : risk</th><th></th></tr></thead><tbody>"+lv.map(function(x){var r=Math.abs(x.p-en)/risk;return"<tr><td><b>"+f2(x.p)+"</b></td><td>"+esc(x.l)+"</td><td>1 : "+r.toFixed(2)+"</td><td>"+(r<rr?'<span class="dn">before target</span>':'<span class="up">beyond target</span>')+"</td></tr>"}).join("")+"</tbody></table>";
+var note="";if(lv.length){var blk=lv.filter(function(x){return Math.abs(x.p-en)/risk<rr})[0];note=blk?'<p class="dn" style="margin:8px 0 4px">The nearest level, '+f2(blk.p)+" ("+esc(blk.l)+"), is only 1 : "+(Math.abs(blk.p-en)/risk).toFixed(1)+" away, before your 1 : 2 target.</p>":'<p class="up" style="margin:8px 0 4px">No swing level sits between entry and your 1 : 2 target.</p>'}
+var tb="";if(lv.length)tb='<h2>Levels between entry and beyond ('+(long?"resistance above entry":"support below entry")+")</h2><table><thead><tr><th>Level</th><th>From</th><th>Reward : risk</th><th></th></tr></thead><tbody>"+lv.map(function(x){var r=Math.abs(x.p-en)/risk;return"<tr><td><b>"+f2(x.p)+"</b></td><td>"+esc(x.l)+"</td><td>1 : "+r.toFixed(2)+"</td><td>"+(r<rr?'<span class="dn">before target</span>':'<span class="up">beyond target</span>')+"</td></tr>"}).join("")+"</tbody></table>";
 o.innerHTML="<table><tbody>"+rowsA.map(function(r){return"<tr><td>"+r[0]+'</td><td style="text-align:right">'+r[1]+"</td></tr>"}).join("")+"</tbody></table>"+note+tb}
-loadP();["pside","pent","pstp","prr","pcap","pdr","ptr"].forEach(function(i){$(i).addEventListener("input",function(){if(i=="pent")$(i).dataset.t=1;calc()});$(i).addEventListener("change",calc)});
+loadP();["pcap","pent","pstp"].forEach(function(i){$(i).addEventListener("input",function(){if(i=="pent")$(i).dataset.t=1;calc()});$(i).addEventListener("change",calc)});
 async function go(){var name="";
 if(!sym){$("scr").textContent="Open this page from the scanner by tapping a stock.";$("news").textContent="";return}
 try{var r=await fetch(API+"/api/fund?symbol="+E);var j=await r.json();if(!r.ok||j.error)throw new Error(j.error||("status "+r.status));
