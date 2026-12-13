@@ -155,7 +155,7 @@ async function getBhav(log) {
   return null;
 }
 
-function rvols(c) {
+function rvWin(c, step, ws, nPrev) {
   const ts = c.timestamp || [], vo = ((c.indicators || {}).quote || [{}])[0].volume || [], IST = 19800, bars = new Map();
   ts.forEach((t, i) => {
     if (vo[i] == null) return;
@@ -168,20 +168,21 @@ function rvols(c) {
   if (!days.length) return null;
   const today = days[days.length - 1], tb = bars.get(today);
   const rt = (c.meta && c.meta.regularMarketTime) || ts[ts.length - 1];
-  const done = [...tb.keys()].sort((a, b) => a - b).filter((td) => today * 86400 + td - IST + 300 <= rt);
+  const done = [...tb.keys()].sort((a, b) => a - b).filter((td) => today * 86400 + td - IST + step <= rt);
   if (!done.length) return null;
-  const last = done[done.length - 1], prev = days.slice(0, -1).slice(-20);
+  const last = done[done.length - 1], prev = days.slice(0, -1).slice(-nPrev);
   const avg = (fn) => {
     const xs = [];
     prev.forEach((d) => { const v = fn(bars.get(d)); if (v != null) xs.push(v); });
     return xs.length >= 3 ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
   };
-  const w = (m) => { const a = m.get(last - 600), b = m.get(last - 300), z = m.get(last); return a != null && b != null && z != null ? a + b + z : null; };
+  const win = (k) => (m) => { let t = 0; for (let i = 0; i < k; i++) { const v = m.get(last - step * i); if (v == null) return null; t += v; } return t; };
+  const r = {};
+  ws.forEach((k) => { const f = win(k), v = f(tb), a = avg(f); r[k] = v != null && a > 0 ? v / a : null; });
   const tn = [...tb.keys()].filter((td) => td <= last).length;
   const cd = (m) => { let t = 0, n = 0; m.forEach((v, td) => { if (td <= last) { t += v; n++; } }); return n === tn ? t : null; };
   const ad = avg(cd), vd = cd(tb);
-  const a5 = avg((m) => (m.get(last) != null ? m.get(last) : null)), v15 = w(tb), a15 = avg(w);
-  return { r5: a5 > 0 ? tb.get(last) / a5 : null, r15: v15 != null && a15 > 0 ? v15 / a15 : null, rd: vd != null && ad > 0 ? vd / ad : null, nd: prev.length, bt: String(Math.floor(last / 3600)).padStart(2, "0") + ":" + String(Math.floor((last % 3600) / 60)).padStart(2, "0"), rb: today * 86400 + last - IST + 300 };
+  return { r, rd: vd != null && ad > 0 ? vd / ad : null, nd: prev.length, bt: String(Math.floor(last / 3600)).padStart(2, "0") + ":" + String(Math.floor((last % 3600) / 60)).padStart(2, "0"), rb: today * 86400 + last - IST + step };
 }
 
 async function yahoo(sym) {
@@ -198,12 +199,13 @@ async function yahoo(sym) {
       return c && c[0] ? c[0] : { err: "no data" };
     } catch (e) { return { err: String(e.message || e) }; }
   };
-  const [c1, c5] = await Promise.all([get("interval=1m&range=1d"), get("interval=5m&range=55d")]);
+  const [c1, c5] = await Promise.all([get("interval=1m&range=7d"), get("interval=5m&range=55d")]);
   const out = {};
   if (c1 && !c1.err) {
-    const ts = c1.timestamp || [], q = ((c1.indicators || {}).quote || [{}])[0], cl = q.close || [], vo = q.volume || [], pts = [];
+    const ts = c1.timestamp || [], q = ((c1.indicators || {}).quote || [{}])[0], cl = q.close || [], vo = q.volume || [];
+    const lastT = ts.length ? ts[ts.length - 1] : 0, dayOf = (t) => Math.floor((t + 19800) / 86400), pts = [];
     let yv = 0;
-    ts.forEach((t, i) => { if (cl[i] != null) pts.push([t, cl[i]]); yv += vo[i] || 0; });
+    ts.forEach((t, i) => { if (dayOf(t) !== dayOf(lastT)) return; if (cl[i] != null) pts.push([t, cl[i]]); yv += vo[i] || 0; });
     if (pts.length >= 2) {
       const [lt, lp] = pts[pts.length - 1];
       const back = (min) => {
@@ -214,9 +216,16 @@ async function yahoo(sym) {
       };
       Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5), m3: back(3), m1: back(1) });
     }
+    const w1 = rvWin(c1, 60, [1, 2, 3], 20);
+    if (w1) Object.assign(out, { r1: w1.r[1], r2: w1.r[2], r3: w1.r[3], rb1: w1.rb });
   }
-  if (c5 && !c5.err) { const rv = rvols(c5); if (rv) { Object.assign(out, rv); if (rv.r5 == null) out.e5 = "no matching history (earlier sessions " + rv.nd + ", bar " + rv.bt + ")"; } else out.e5 = "no completed 5-minute bar"; }
-  else if (c5) out.e5 = c5.err;
+  if (c5 && !c5.err) {
+    const w5 = rvWin(c5, 300, [1, 3, 6, 12], 20);
+    if (w5) {
+      Object.assign(out, { r5: w5.r[1], r15: w5.r[3], r30: w5.r[6], r60: w5.r[12], rd: w5.rd, nd: w5.nd, bt: w5.bt, rb: w5.rb });
+      if (w5.r[1] == null) out.e5 = "no matching history (earlier sessions " + w5.nd + ", bar " + w5.bt + ")";
+    } else out.e5 = "no completed 5-minute bar";
+  } else if (c5) out.e5 = c5.err;
   return Object.keys(out).some((k) => k !== "e5") ? out : null;
 }
 
@@ -241,6 +250,33 @@ async function yhist(sym) {
     };
     return { m1: back(1), m3: back(3), m6: back(6), m12: back(12) };
   } catch (e) { return null; }
+}
+
+const dec = (t) => String(t).replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+const clean = (t) => dec(String(t).replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+
+async function getFund(sym) {
+  const r = await fetch("https://www.screener.in/company/" + encodeURIComponent(sym) + "/", { headers: { "User-Agent": UA, "Accept": "text/html" }, redirect: "follow" });
+  if (!r.ok) throw new Error("Screener returned " + r.status + " for " + sym);
+  const h = await r.text();
+  const ul = (h.match(/<ul id="top-ratios">([\s\S]*?)<\/ul>/) || [])[1];
+  if (!ul) throw new Error("Could not read the Screener page for " + sym);
+  const ratios = [...ul.matchAll(/<li[^>]*>\s*<span class="name">([\s\S]*?)<\/span>([\s\S]*?)<\/li>/g)].map((m) => ({ n: clean(m[1]), v: clean(m[2]) }));
+  const list = (cls) => { const b = (h.match(new RegExp('<div class="' + cls + '">([\\s\\S]*?)</div>')) || [])[1] || ""; return [...b.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => clean(m[1])).filter(Boolean).slice(0, 6); };
+  return { name: clean((h.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] || ""), ratios, pros: list("pros"), cons: list("cons"), url: r.url };
+}
+
+async function getNews(sym, name) {
+  const q = (name ? '"' + name + '" OR ' + sym : sym + " NSE stock") + " when:14d";
+  const r = await fetch("https://news.google.com/rss/search?q=" + encodeURIComponent(q) + "&hl=en-IN&gl=IN&ceid=IN:en", { headers: { "User-Agent": UA, "Accept": "application/rss+xml,*/*" } });
+  if (!r.ok) throw new Error("Google News returned " + r.status);
+  const xml = await r.text();
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 20).map((m) => {
+    const g = (tag) => { const x = m[1].match(new RegExp("<" + tag + "[^>]*>([\\s\\S]*?)</" + tag + ">")); return x ? dec(x[1]).trim() : ""; };
+    const src = g("source"); let t = g("title");
+    if (src && t.endsWith(" - " + src)) t = t.slice(0, -(src.length + 3));
+    return { t, l: g("link"), d: g("pubDate"), s: src };
+  });
 }
 
 async function buildAll(log) {
@@ -340,6 +376,16 @@ export default {
         if (!Object.values(data).some(Boolean)) throw new Error("Yahoo returned no history (blocked or unavailable)");
         return { ts: new Date().toISOString(), data };
       });
+    }
+    if (p === "/api/fund") {
+      const sym = (url.searchParams.get("symbol") || "").trim();
+      if (!sym) return new Response(JSON.stringify({ error: "symbol missing" }), { status: 400, headers: CORS });
+      return serve(req, ctx, 21600, () => getFund(sym));
+    }
+    if (p === "/api/news") {
+      const sym = (url.searchParams.get("symbol") || "").trim(), name = (url.searchParams.get("name") || "").trim();
+      if (!sym) return new Response(JSON.stringify({ error: "symbol missing" }), { status: 400, headers: CORS });
+      return serve(req, ctx, 600, async () => ({ news: await getNews(sym, name) }));
     }
     if (p === "/api/all") return serve(req, ctx, 60, () => buildAll([]));
     return new Response(JSON.stringify({ ok: true, use: ["/api/market", "/api/index?name=NIFTY BANK", "/api/all"], debug: "/api/market?debug=1" }), { headers: CORS });
