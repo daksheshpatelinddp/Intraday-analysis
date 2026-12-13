@@ -29,13 +29,19 @@ th,td{padding:6px 9px;text-align:right;white-space:nowrap;border-bottom:1px soli
 th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--pn)}
 th{color:var(--mu);font-size:12px;font-weight:600}
 tr.k td{font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px}
+.cards section{border:1px solid var(--bd);border-radius:8px;padding:10px 12px}
+.cards table{min-width:0}.cards td:first-child{position:static;color:var(--mu)}
+.cards h2{margin:0 0 6px}
+.up{color:var(--up)}.dn{color:var(--dn)}
 .news a{display:block;text-decoration:none;color:var(--tx);padding:9px 0;border-bottom:1px solid var(--bd)}
 .news a:last-child{border-bottom:0}
 .news a:hover b{color:var(--ac)}
 </style></head><body>
 <header><a href="./" class="mu">&larr; Back to scanner</a><h1 id="h"></h1><div class="mu" id="sub"></div></header>
-<div class="tabs"><button data-t="scr" aria-pressed="true">Screener</button><button data-t="news" aria-pressed="false">News</button><a id="open" class="go" target="_blank" rel="noopener">Open full Screener &#8599;</a></div>
-<div class="panel" id="scr">Loading Screener overview&hellip;</div>
+<div class="tabs"><button data-t="tech" aria-pressed="true">Technical</button><button data-t="scr" aria-pressed="false">Screener</button><button data-t="news" aria-pressed="false">News</button><a id="open" class="go" target="_blank" rel="noopener">Open full Screener &#8599;</a></div>
+<div class="panel" id="tech">Loading technical data&hellip;</div>
+<div class="panel" id="scr" style="display:none">Loading Screener overview&hellip;</div>
 <div class="panel" id="news" style="display:none">Loading news&hellip;</div>
 <div class="links" id="lk"></div>
 <script>
@@ -46,10 +52,40 @@ function $(i){return document.getElementById(i)}
 document.title=sym+" - Screener and news";$("h").textContent=sym||"No stock selected";
 var SCR="https://www.screener.in/company/"+E+"/";$("open").href=SCR;
 $("lk").innerHTML='<a class="btn" target="_blank" rel="noopener" href="https://www.nseindia.com/get-quotes/equity?symbol='+E+'">NSE announcements</a><a class="btn" target="_blank" rel="noopener" href="https://news.google.com/search?q='+encodeURIComponent(sym+" share")+'&hl=en-IN&gl=IN&ceid=IN:en">More news on Google</a>';
-document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-pressed",x==b)});$("scr").style.display=b.dataset.t=="scr"?"":"none";$("news").style.display=b.dataset.t=="news"?"":"none"}});
+document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-pressed",x==b)});$("tech").style.display=b.dataset.t=="tech"?"":"none";$("scr").style.display=b.dataset.t=="scr"?"":"none";$("news").style.display=b.dataset.t=="news"?"":"none"}});
 function list(c,t,a){return a&&a.length?'<div class="'+c+'"><h2>'+t+'</h2><ul>'+a.map(function(x){return"<li>"+esc(x)+"</li>"}).join("")+"</ul></div>":""}
 var KEY=/^(Sales|Net Profit|OPM|EPS)/;
 function qtable(q){if(!q||!q.rows.length)return"";return'<h2>Quarterly results <span class="mu">(Rs. crore, latest 6 quarters)</span></h2><div class="tw"><table><thead><tr>'+q.heads.map(function(x){return"<th>"+esc(x)+"</th>"}).join("")+"</tr></thead><tbody>"+q.rows.map(function(r){return'<tr class="'+(KEY.test(r[0])?"k":"")+'">'+r.map(function(x){return"<td>"+esc(x)+"</td>"}).join("")+"</tr>"}).join("")+"</tbody></table></div>"}
+function k(n){return n>=1e7?(n/1e7).toFixed(2)+" Cr":n>=1e5?(n/1e5).toFixed(2)+" L":Number(n).toLocaleString("en-IN")}
+function cl(v){return v==null?"":v>=0?"up":"dn"}
+function fm(v){return v==null?"–":(v>0?"+":"")+v.toFixed(2)+"%"}
+function pc(v){return'<span class="'+cl(v)+'">'+fm(v)+"</span>"}
+function rv(v){return v==null?"–":'<span class="'+(v>=2?"up":"")+'"><b>'+v.toFixed(2)+"x</b></span>"}
+function tm(t){return t?new Date(t*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):""}
+function card(t,rows){return"<section><h2>"+t+"</h2><table><tbody>"+rows.map(function(r){return"<tr><td>"+r[0]+'</td><td style="text-align:right">'+r[1]+"</td></tr>"}).join("")+"</tbody></table></section>"}
+async function jget(u){var r=await fetch(API+u,{cache:"no-store"});var j=await r.json();if(!r.ok||j.error)throw new Error(j.error||("status "+r.status));return j}
+var busy=false;
+async function loadTech(){if(busy||!sym)return;busy=true;
+try{var res=await Promise.allSettled([jget("/api/market"),jget("/api/intraday?symbols="+E),jget("/api/history?symbols="+E)]);
+var m=res[0].status=="fulfilled"?res[0].value.stocks.find(function(x){return x.sym==sym}):null;
+if(!m){try{m=(await jget("/api/all")).stocks.find(function(x){return x.sym==sym})}catch(e){}}
+var it=res[1].status=="fulfilled"?res[1].value.data[sym]:null,hs=res[2].status=="fulfilled"?res[2].value.data[sym]:null;
+if(!m&&!it){$("tech").innerHTML="No data found for "+esc(sym)+". Check the symbol or try again in a minute.";busy=false;return}
+m=m||{};it=it||{};hs=hs||{};
+var h=[];
+h.push(card("Price",[["Last price",m.ltp!=null?m.ltp.toFixed(2):"–"],["Previous close",m.pc!=null?m.pc.toFixed(2):"–"],["Today’s open",m.op!=null?m.op.toFixed(2):"–"],["Change from previous close",pc(m.chg)],["Change from open",pc(m.fo)],["Gap at open",pc(m.gap)]]));
+h.push(card("Trend: day and intraday",[["1D",pc(m.chg)],["3H",pc(it.h3)],["1H",pc(it.h1)],["15m",pc(it.m15)],["5m",pc(it.m5)],["3m",pc(it.m3)],["1m",pc(it.m1)]]));
+h.push(card("Trend: longer term",[["1M",pc(m.m1!=null?m.m1:hs.m1)],["3M",pc(hs.m3)],["6M",pc(hs.m6)],["12M",pc(m.m12!=null?m.m12:hs.m12)]]));
+var df=m.vol>0&&it.yv?(it.yv/m.vol-1)*100:null;
+h.push(card("Volume",[["NSE volume",m.vol!=null?k(m.vol):"–"],["Yahoo volume",it.yv?k(it.yv):"–"],["Yahoo vs NSE",df==null?"–":'<span class="'+(Math.abs(df)>10?"dn":"")+'">'+(df>0?"+":"")+df.toFixed(0)+"%</span>"]]));
+h.push(card("Relative volume (vs earlier sessions)",[["RVol 1m",rv(it.r1)],["RVol 2m",rv(it.r2)],["RVol 3m",rv(it.r3)],["RVol 5m",rv(it.r5)],["RVol 15m",rv(it.r15)],["RVol 30m",rv(it.r30)],["RVol 1H",rv(it.r60)],["RVol day",rv(it.rd)]]));
+var sig="–";if(m.oic!=null&&m.chg!=null){var u=m.chg>=0,o=m.oic>=0;sig=u&&o?'<span class="up">Long buildup</span>':!u&&o?'<span class="dn">Short buildup</span>':u?'<span class="up">Short covering</span>':'<span class="dn">Long unwinding</span>'}
+h.push(card("Open interest",[["F&amp;O stock",m.fno?"Yes":"No"],["Open interest",m.oi!=null?k(m.oi):"–"],["OI change",pc(m.oic)],["OI signal",sig]]));
+h.push(card("About this stock",[["Industry",esc(m.sec||"–")],["In indices",esc((m.ix||[]).join(", ")||"–")]]));
+$("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style="margin:10px 0 0">Price, change, volume and OI are NSE data'+(m.eod?" from the last session (this stock has no live feed)":"")+". Trends and RVol come from Yahoo, about 15 min behind"+(it.asof?", as of "+tm(it.asof):"")+(it.rb?"; RVol 5m to day use the bar ending "+tm(it.rb):"")+(it.rb1?"; RVol 1m to 3m end "+tm(it.rb1):"")+". 3M and 6M use daily prices. Refreshes every minute.</p>"}
+catch(e){$("tech").innerHTML="Could not load technical data ("+esc(e.message)+")."}
+busy=false}
+
 async function go(){var name="";
 if(!sym){$("scr").textContent="Open this page from the scanner by tapping a stock.";$("news").textContent="";return}
 try{var r=await fetch(API+"/api/fund?symbol="+E);var j=await r.json();if(!r.ok||j.error)throw new Error(j.error||("status "+r.status));
@@ -59,5 +95,5 @@ catch(e){$("scr").innerHTML="Could not load the overview here ("+esc(e.message)+
 try{var r2=await fetch(API+"/api/news?symbol="+E+"&name="+encodeURIComponent(name));var k=await r2.json();if(!r2.ok||k.error)throw new Error(k.error||("status "+r2.status));
 $("news").innerHTML=k.news.length?'<div class="news">'+k.news.map(function(n){var d=n.d?new Date(n.d).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";return'<a target="_blank" rel="noopener" href="'+esc(n.l)+'"><b>'+esc(n.t)+'</b><div class="mu">'+esc(n.s)+(n.s&&d?" - ":"")+d+"</div></a>"}).join("")+'</div><div class="mu" style="margin-top:8px">News from '+esc(k.from||"web")+"</div>":"No recent news found."}
 catch(e){$("news").innerHTML="Could not load news here ("+esc(e.message)+"). Use the More news on Google button below."}}
-go();
+go();loadTech();setInterval(loadTech,60000);
 </script></body></html>
