@@ -49,7 +49,7 @@ td b a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--mu)}
 <div class="rk" id="rk"></div>
 <div class="rk" id="mv" style="display:none"></div>
 <div class="bar">
-<div class="tabs"><button data-v="movers" aria-pressed="true">Top performers</button> <button data-v="sectors" aria-pressed="false">Sectors</button> <button data-v="stocks" aria-pressed="false">Stocks</button> <button data-v="indices" aria-pressed="false">Indices</button></div>
+<div class="tabs"><button data-v="movers" aria-pressed="true">Top performers</button> <button data-v="sectors" aria-pressed="false">Sectors</button> <button data-v="fno" aria-pressed="false">F&amp;O stocks</button> <button data-v="stocks" aria-pressed="false">Stocks</button> <button data-v="indices" aria-pressed="false">Indices</button></div>
 <select id="sec" aria-label="Sector"></select>
 <label class="note" id="fl" style="align-self:center;display:none"><input type="checkbox" id="fno"> F&amp;O stocks only</label>
 <input id="q" placeholder="Symbols, e.g. SBIN, TCS (press /)" aria-label="Search symbols" size="26">
@@ -86,7 +86,7 @@ document.getElementById("mkt").innerHTML=h.map(function(x){return'<div><small>'+
 function head(cols){return"<thead><tr>"+cols.map(function(x){return'<th data-k="'+x[0]+'"'+(x[2]?' class="l"':'')+(sk==x[0]?' data-on':'')+'>'+x[1]+(sk==x[0]?(sd<0?" ▼":" ▲"):"")+"</th>"}).join("")+"</tr></thead>"}
 function cell(v){return'<td class="t num '+c(v)+'">'+p(v)+"</td>"}
 function val(d,key){if(key.indexOf("tf")==0)return d.tr[+key.slice(2)];return d[key]}
-var ITNOTE="";function idq(){}
+var ITNOTE="",FNOTAB=false;function idq(){}
 function sl(x){return'<a href="stock.html?sym='+encodeURIComponent(x)+'" target="_blank" rel="noopener">'+x+"</a>"}
 function rvc(v){return'<td class="num '+(v>=2?"up":"")+'">'+(v==null?"–":"<b>"+v.toFixed(2)+"x</b>")+"</td>"}
 function yvc(d){if(d.yv==null)return'<td class="num">–</td>';var df=d.vol>0?(d.yv/d.vol-1)*100:null;return'<td class="num">'+k(d.yv)+(df==null?"":' <span class="'+(Math.abs(df)>10?"dn":"note")+'">'+(df>0?"+":"")+df.toFixed(0)+"%</span>")+"</td>"}
@@ -106,7 +106,7 @@ var fo=pool(function(d){return d.fno}),px=pool(function(d){return d.ltp>20});
 var mv=document.getElementById("mv"),L=[up(fo),dn(fo),up(px),dn(px)],seen={},shown=[];L.forEach(function(a){a.forEach(function(d){if(!seen[d.sym]){seen[d.sym]=1;shown.push(d)}})});idq(shown);
 mv.innerHTML='<div style="grid-column:1/-1"><button class="chip" data-b="chg" aria-pressed="'+(key=="chg")+'">From yesterday’s close</button> <button class="chip" data-b="fo" aria-pressed="'+(key=="fo")+'">From today’s open</button> <span class="note">F&amp;O: '+fo.length+' stocks. Price above ₹20: '+px.length+' stocks (live NSE index lists only). Trends and RVol come from Yahoo (about 15 min behind). Tap a stock to open it.</span></div>'+mvT("F&O: top 20 gainers",L[0])+mvT("F&O: top 20 losers",L[1])+mvT("Price above ₹20: top 20 gainers",L[2])+mvT("Price above ₹20: top 20 losers",L[3])}
 document.getElementById("mv").addEventListener("click",function(e){var b=e.target.closest("button[data-b]");if(b){MVB=b.getAttribute("data-b");render();return}if(e.target.closest("a"))return;var tr=e.target.closest("tr[data-s]");if(tr)goSym(tr.getAttribute("data-s"))});
-function render(){document.getElementById("un").style.display=view=="indices"||view=="movers"?"none":"";document.getElementById("mv").style.display=view=="movers"?"":"none";if(view=="movers"){renderMv();return}if(view=="indices"){renderIdx();return}
+function render(){document.getElementById("un").style.display=view=="indices"||view=="movers"||FNOTAB?"none":"";document.getElementById("mv").style.display=view=="movers"?"":"none";if(view=="movers"){renderMv();return}if(view=="indices"){renderIdx();return}
 var q=document.getElementById("q").value.toUpperCase(),sc=se.value,mr=+document.getElementById("rv").value||0,t=document.getElementById("tb");
 if(view=="stocks"){document.getElementById("tb").parentNode.style.display="";
 var qs=q.split(/[ ,]+/).filter(Boolean);var rows=D.filter(function(d){return(!sc||d.sec==sc)&&(!qs.length||qs.some(function(z){return d.sym.indexOf(z)>=0}))&&((d.rv15!=null?d.rv15:d.rv)==null||(d.rv15!=null?d.rv15:d.rv)>=mr)&&(!document.getElementById("fno").checked||d.fno)&&(!pr||pr.f(d))});sb();document.getElementById("cnt").textContent=rows.length+" of "+D.length+" stocks match"+ITNOTE+(pr?" – "+pr.n:"");
@@ -121,7 +121,7 @@ rk(S2);document.getElementById("tb").parentNode.style.display="none";var cols2=[
 t.innerHTML=head(cols2)+"<tbody>"+S2.map(function(d){return'<tr><td><b>'+d.sym+'</b></td><td class="num">'+d.adv+"/"+d.n+"</td>"+cell(d.chg)+cell(d.fo)+cell(d.gap)+d.tr.map(cell).join("")+'<td class="num">'+d.rv.toFixed(2)+'x</td><td class="num '+c(d.oic)+'">'+p(d.oic)+"</td></tr>"}).join("")+"</tbody>"}
 }
 document.getElementById("tb").addEventListener("click",function(e){var tr=e.target.closest("tbody tr");if(tr&&view=="sectors"){goS(tr.firstChild.textContent);return}if(tr&&view=="indices"){var nn=tr.getAttribute("data-n");if(nn)openIndex(nn);return}var h=e.target.closest("th");if(!h)return;var kk=h.getAttribute("data-k");if(sk==kk)sd=-sd;else{sk=kk;sd=-1}render()});
-document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){view=b.getAttribute("data-v");if(view!="stocks")document.getElementById("q").value="";sk=view=="stocks"?"chg":"chg";sd=-1;document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-pressed",x==b)});se.style.display=document.getElementById("q").style.display=document.getElementById("pre").style.display=view=="stocks"?"":"none";document.getElementById("rk").style.display=view=="sectors"?"":"none";if(view=="sectors")se.value="";render()}});
+document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){var dv=b.getAttribute("data-v"),was=FNOTAB;FNOTAB=dv=="fno";view=FNOTAB?"stocks":dv;if(view!="stocks")document.getElementById("q").value="";if(FNOTAB){UNI="F&O";IDXSEL=null;document.getElementById("q").value="";if(ALL.length)applyU(true)}else if(was){UNI="All";if(ALL.length&&!IDXSEL)applyU(true)}sk=view=="stocks"?"chg":"chg";sd=-1;document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-pressed",x==b)});se.style.display=document.getElementById("q").style.display=document.getElementById("pre").style.display=view=="stocks"?"":"none";document.getElementById("rk").style.display=view=="sectors"?"":"none";if(view=="sectors")se.value="";render()}});
 ["input","change"].forEach(function(ev){document.getElementById("q").addEventListener(ev,render);se.addEventListener(ev,render);document.getElementById("rv").addEventListener(ev,render)});
 var pr=null;
 var P=[
