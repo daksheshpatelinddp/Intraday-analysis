@@ -188,14 +188,18 @@ async function yahoo(sym) {
   const get = async (q) => {
     try {
       const r = await fetch(base + q, { headers: { "User-Agent": UA, "Accept": "application/json" } });
-      if (!r.ok) return null;
+      if (!r.ok) {
+        let m = String(r.status);
+        try { const e = ((await r.json()).chart || {}).error; if (e && e.description) m += " " + e.description; } catch (_) {}
+        return { err: m };
+      }
       const c = ((await r.json()).chart || {}).result;
-      return c && c[0] ? c[0] : null;
-    } catch (e) { return null; }
+      return c && c[0] ? c[0] : { err: "no data" };
+    } catch (e) { return { err: String(e.message || e) }; }
   };
-  const [c1, c5] = await Promise.all([get("interval=1m&range=1d"), get("interval=5m&range=2mo")]);
+  const [c1, c5] = await Promise.all([get("interval=1m&range=1d"), get("interval=5m&range=55d")]);
   const out = {};
-  if (c1) {
+  if (c1 && !c1.err) {
     const ts = c1.timestamp || [], q = ((c1.indicators || {}).quote || [{}])[0], cl = q.close || [], vo = q.volume || [], pts = [];
     let yv = 0;
     ts.forEach((t, i) => { if (cl[i] != null) pts.push([t, cl[i]]); yv += vo[i] || 0; });
@@ -210,8 +214,9 @@ async function yahoo(sym) {
       Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5), m3: back(3), m1: back(1) });
     }
   }
-  if (c5) { const rv = rvols(c5); if (rv) Object.assign(out, rv); }
-  return Object.keys(out).length ? out : null;
+  if (c5 && !c5.err) { const rv = rvols(c5); if (rv) Object.assign(out, rv); else out.e5 = "not enough 5-minute history"; }
+  else if (c5) out.e5 = c5.err;
+  return Object.keys(out).some((k) => k !== "e5") ? out : null;
 }
 
 async function yhist(sym) {
@@ -298,8 +303,21 @@ export default {
         const log = [], ck = await getCookies();
         const [st, oi] = await Promise.all([getStatic(log), nse("/api/live-analysis-oi-spurts-underlyings", ck, log, "OI")]);
         const j = await nse(MW + encodeURIComponent(name), ck, log, name);
-        if (!j) throw new Error("NSE did not return " + name + " (" + log.map((l) => l.name + " " + l.status).join(", ") + ")");
-        return { ts: new Date().toISOString(), name, stocks: mapRows(findRows(j), st, oiMap(oi), {}) };
+        let stocks = mapRows(findRows(j), st, oiMap(oi), {});
+        if (!stocks.length) {
+          const slug = name.toLowerCase().replace(/^nifty\s*/, "").replace(/[^a-z0-9]/g, "");
+          try {
+            const r = await fetch("https://nsearchives.nseindia.com/content/indices/ind_nifty" + slug + "list.csv", { headers: { "User-Agent": UA, "Accept": "*/*" } });
+            log.push({ name: "Constituent file", status: r.status });
+            if (r.ok) {
+              const C = csv(await r.text()), hs = C.length ? C[0].findIndex((x) => /^symbol/i.test(x)) : -1;
+              const want = new Set(hs >= 0 ? C.slice(1).map((x) => x[hs]).filter(Boolean) : []);
+              if (want.size) stocks = (await getLive(ck, log)).stocks.filter((x) => want.has(x.sym));
+            }
+          } catch (e) { log.push({ name: "Constituent file", status: "error", head: String(e.message || e) }); }
+        }
+        if (!stocks.length) throw new Error("No stocks found for " + name + " (" + log.map((l) => l.name + " " + l.status).join(", ") + ")");
+        return { ts: new Date().toISOString(), name, stocks };
       });
     }
     if (p === "/api/intraday") {
