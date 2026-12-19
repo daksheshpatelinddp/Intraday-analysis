@@ -155,6 +155,57 @@ async function getBhav(log) {
   return null;
 }
 
+function pivots(hi, lo, N) {
+  const H = [], L = [];
+  for (let i = N; i < hi.length - N; i++) {
+    let ph = hi[i] != null, pl = lo[i] != null;
+    for (let k = 1; k <= N && (ph || pl); k++) {
+      if (hi[i - k] == null || hi[i + k] == null || hi[i] <= hi[i - k] || hi[i] < hi[i + k]) ph = false;
+      if (lo[i - k] == null || lo[i + k] == null || lo[i] >= lo[i - k] || lo[i] > lo[i + k]) pl = false;
+    }
+    if (ph) H.push(i);
+    if (pl) L.push(i);
+  }
+  return { H, L };
+}
+
+// Dow theory: 1 = uptrend (higher high and higher low), -1 = downtrend (lower high and lower low), 0 = sideways or trend broken, null = not enough swings
+function dowTrend(hi, lo, cl, N) {
+  const n = cl.length;
+  if (n < 2 * N + 3) return null;
+  const { H, L } = pivots(hi, lo, N);
+  if (H.length < 2 || L.length < 2) return null;
+  const h1 = hi[H[H.length - 1]], h0 = hi[H[H.length - 2]], l1 = lo[L[L.length - 1]], l0 = lo[L[L.length - 2]], last = cl[n - 1];
+  let t = h1 > h0 && l1 > l0 ? 1 : h1 < h0 && l1 < l0 ? -1 : 0;
+  if (t === 1 && last < l1) t = 0;
+  if (t === -1 && last > h1) t = 0;
+  return t;
+}
+
+function sess(c) {
+  const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], hi = q.high || [], lo = q.low || [], cl = q.close || [];
+  const B = { day: [], tod: [], h: [], l: [], c: [] };
+  ts.forEach((t, i) => {
+    const td = (t + 19800) % 86400;
+    if (td < 33300 || td >= 55800 || hi[i] == null || lo[i] == null || cl[i] == null) return;
+    B.day.push(Math.floor((t + 19800) / 86400)); B.tod.push(td); B.h.push(hi[i]); B.l.push(lo[i]); B.c.push(cl[i]);
+  });
+  return B;
+}
+
+function agg(B, size) {
+  const o = { h: [], l: [], c: [] };
+  let key = null;
+  for (let i = 0; i < B.h.length; i++) {
+    const k = B.day[i] * 100000 + Math.floor((B.tod[i] - 33300) / size);
+    if (k !== key) { key = k; o.h.push(B.h[i]); o.l.push(B.l[i]); o.c.push(B.c[i]); }
+    else { const j = o.h.length - 1; if (B.h[i] > o.h[j]) o.h[j] = B.h[i]; if (B.l[i] < o.l[j]) o.l[j] = B.l[i]; o.c[j] = B.c[i]; }
+  }
+  return o;
+}
+
+const dwOf = (o, n, N) => dowTrend(o.h.slice(-n), o.l.slice(-n), o.c.slice(-n), N);
+
 function rvWin(c, step, ws, nPrev) {
   const ts = c.timestamp || [], vo = ((c.indicators || {}).quote || [{}])[0].volume || [], IST = 19800, bars = new Map();
   ts.forEach((t, i) => {
@@ -216,10 +267,14 @@ async function yahoo(sym) {
       };
       Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5), m3: back(3), m1: back(1) });
     }
+    const B1 = sess(c1);
+    out.dw = Object.assign(out.dw || {}, { i1: dwOf(agg(B1, 60), 600, 5), i3: dwOf(agg(B1, 180), 400, 4) });
     const w1 = rvWin(c1, 60, [1, 2, 3], 20);
     if (w1) Object.assign(out, { r1: w1.r[1], r2: w1.r[2], r3: w1.r[3], rb1: w1.rb });
   }
   if (c5 && !c5.err) {
+    const B5 = sess(c5);
+    out.dw = Object.assign(out.dw || {}, { i5: dwOf(agg(B5, 300), 375, 3), i15: dwOf(agg(B5, 900), 260, 3), h1: dwOf(agg(B5, 3600), 280, 3), h3: dwOf(agg(B5, 10800), 170, 2) });
     const w5 = rvWin(c5, 300, [1, 3, 6, 12], 20);
     if (w5) {
       Object.assign(out, { r5: w5.r[1], r15: w5.r[3], r30: w5.r[6], r60: w5.r[12], rd: w5.rd, nd: w5.nd, bt: w5.bt, rb: w5.rb });
@@ -248,7 +303,21 @@ async function yhist(sym) {
       for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= tt) { p = pts[i]; break; }
       return (lp / p[1] - 1) * 100;
     };
-    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12) };
+    const q = ((c[0].indicators || {}).quote || [{}])[0], hq = q.high || [], lq = q.low || [], cq = q.close || [], aj = (ind.adjclose || [{}])[0] || {}, ac = aj.adjclose || [];
+    const D = { h: [], l: [], c: [], day: [] };
+    ts.forEach((t, i) => {
+      if (hq[i] == null || lq[i] == null || cq[i] == null) return;
+      const f = ac[i] != null && cq[i] ? ac[i] / cq[i] : 1;
+      D.h.push(hq[i] * f); D.l.push(lq[i] * f); D.c.push(cq[i] * f); D.day.push(Math.floor((t + 19800) / 86400));
+    });
+    const W = { h: [], l: [], c: [] };
+    let wk = null;
+    D.day.forEach((d, i) => {
+      const k = d - ((d + 3) % 7);
+      if (k !== wk) { wk = k; W.h.push(D.h[i]); W.l.push(D.l[i]); W.c.push(D.c[i]); }
+      else { const j = W.h.length - 1; if (D.h[i] > W.h[j]) W.h[j] = D.h[i]; if (D.l[i] < W.l[j]) W.l[j] = D.l[i]; W.c[j] = D.c[i]; }
+    });
+    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12), w: { d1: dwOf(D, 40, 2), m1: dwOf(D, 21, 1), m3: dwOf(D, 63, 3), m6: dwOf(W, 26, 2), m12: dwOf(W, 52, 2) } };
   } catch (e) { return null; }
 }
 
@@ -342,7 +411,11 @@ async function getLevels(sym) {
   const pack = (c) => {
     if (!c) return null;
     const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], { H, L } = swings(q.high || [], q.low || [], ts, 3);
-    return { trend: trendOf(H, L), hs: H.slice(-8), ls: L.slice(-8) };
+    const hq = q.high || [], lq = q.low || [], cq = q.close || [], K = { h: [], l: [], c: [] };
+    ts.forEach((t, i) => { if (hq[i] != null && lq[i] != null && cq[i] != null) { K.h.push(hq[i]); K.l.push(lq[i]); K.c.push(cq[i]); } });
+    const dt = dwOf(K, 120, 3);
+    const trend = dt === 1 ? "Uptrend (higher high, higher low)" : dt === -1 ? "Downtrend (lower high, lower low)" : dt === 0 ? "Sideways or trend broken" : "Not enough swings";
+    return { trend, hs: H.slice(-8), ls: L.slice(-8) };
   };
   const out = { d: pack(d), h: pack(h), m15: pack(m), pd: null, w52: null };
   if (!out.d && !out.h && !out.m15) throw new Error("Yahoo returned no price history for " + sym);
