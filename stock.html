@@ -78,6 +78,8 @@ function k(n){return n>=1e7?(n/1e7).toFixed(2)+" Cr":n>=1e5?(n/1e5).toFixed(2)+"
 function cl(v){return v==null?"":v>=0?"up":"dn"}
 function fm(v){return v==null?"–":(v>0?"+":"")+v.toFixed(2)+"%"}
 function pc(v){return'<span class="'+cl(v)+'">'+fm(v)+"</span>"}
+function trd(t,v,x){var L={U:'<span class="up"><b>▲ Up</b></span>',D:'<span class="dn"><b>▼ Down</b></span>',S:'<b>▬ Side</b>'};return (L[t]||'<span class="mu">–</span>')+' <span class="mu">'+fm(v)+(x!=null?" · ADX "+x.toFixed(0):"")+'</span>'}
+function alg(a,b,c){if(a==null||b==null||c==null)return'<span class="mu">–</span>';return a==b&&b==c&&a!="S"?(a=="U"?'<span class="up"><b>▲ Aligned up</b></span>':'<span class="dn"><b>▼ Aligned down</b></span>'):'<span class="mu">Not aligned</span>'}
 function rv(v){return v==null?"–":'<span class="'+(v>=2?"up":"")+'"><b>'+v.toFixed(2)+"x</b></span>"}
 function tm(t){return t?new Date(t*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):""}
 function card(t,rows){return"<section><h2>"+t+"</h2><table><tbody>"+rows.map(function(r){return"<tr><td>"+r[0]+'</td><td style="text-align:right">'+r[1]+"</td></tr>"}).join("")+"</tbody></table></section>"}
@@ -92,15 +94,15 @@ if(!m&&!it){$("tech").innerHTML="No data found for "+esc(sym)+". Check the symbo
 m=m||{};it=it||{};hs=hs||{};if(m.ltp!=null){LTP=m.ltp;prefill();drawLevels();calc()}
 var h=[];
 h.push(card("Price",[["Last price",m.ltp!=null?m.ltp.toFixed(2):"–"],["Previous close",m.pc!=null?m.pc.toFixed(2):"–"],["Today’s open",m.op!=null?m.op.toFixed(2):"–"],["Change from previous close",pc(m.chg)],["Change from open",pc(m.fo)],["Gap at open",pc(m.gap)]]));
-h.push(card("Trend: day and intraday",[["1D",pc(m.chg)],["3H",pc(it.h3)],["1H",pc(it.h1)],["15m",pc(it.m15)],["5m",pc(it.m5)]]));
-h.push(card("Trend: longer term",[["1M",pc(m.m1!=null?m.m1:hs.m1)],["3M",pc(hs.m3)],["6M",pc(hs.m6)],["12M",pc(m.m12!=null?m.m12:hs.m12)]]));
+h.push(card("Trend: day and intraday",[["1D",trd(hs.td,m.chg,hs.axd)],["1H",trd(it.t60,it.h1,it.x60)],["15m",trd(it.t15,it.m15,it.x15)],["5m",trd(it.t5,it.m5,it.x5)],["Aligned (1D · 1H · 15m)",alg(hs.td,it.t60,it.t15)]]));
+h.push(card("Trend: longer term",[["1M",trd(hs.l1,m.m1!=null?m.m1:hs.m1)],["3M",trd(hs.l3,hs.m3)],["6M",trd(hs.l6,hs.m6)],["12M",trd(hs.l12,m.m12!=null?m.m12:hs.m12)]]));
 var df=m.vol>0&&it.yv?(it.yv/m.vol-1)*100:null;
 h.push(card("Volume",[["NSE volume",m.vol!=null?k(m.vol):"–"],["Yahoo volume",it.yv?k(it.yv):"–"],["Yahoo vs NSE",df==null?"–":'<span class="'+(Math.abs(df)>10?"dn":"")+'">'+(df>0?"+":"")+df.toFixed(0)+"%</span>"]]));
 h.push(card("Relative volume (vs earlier sessions)",[["RVol 5m",rv(it.r5)],["RVol 15m",rv(it.r15)],["RVol 30m",rv(it.r30)],["RVol 1H",rv(it.r60)],["RVol day",rv(it.rd)]]));
 var sig="–";if(m.oic!=null&&m.chg!=null){var u=m.chg>=0,o=m.oic>=0;sig=u&&o?'<span class="up">Long buildup</span>':!u&&o?'<span class="dn">Short buildup</span>':u?'<span class="up">Short covering</span>':'<span class="dn">Long unwinding</span>'}
 h.push(card("Open interest",[["F&amp;O stock",m.fno?"Yes":"No"],["Open interest",m.oi!=null?k(m.oi):"–"],["OI change",pc(m.oic)],["OI signal",sig]]));
 h.push(card("About this stock",[["Industry",esc(m.sec||"–")],["In indices",esc((m.ix||[]).join(", ")||"–")]]));
-$("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style="margin:10px 0 0">Price, change, volume and OI are NSE data'+(m.eod?" from the last session (this stock has no live feed)":"")+". Trends and RVol come from Yahoo, about 15 min behind"+(it.asof?", as of "+tm(it.asof):"")+(it.rb?"; RVol 5m to day use the bar ending "+tm(it.rb):"")+". 3M and 6M use daily prices. Refreshes every minute.</p>"}
+$("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style="margin:10px 0 0">Price, change, volume and OI are NSE data'+(m.eod?" from the last session (this stock has no live feed)":"")+". Trends and RVol come from Yahoo, about 15 min behind"+(it.asof?", as of "+tm(it.asof):"")+(it.rb?"; RVol 5m to day use the bar ending "+tm(it.rb):"")+". Trend is Up when EMA 20/50 and Dow swing structure both point up, Down when both point down, otherwise Side. ADX shows strength. 3M and 6M returns use daily prices. Refreshes every minute.</p>"}
 catch(e){$("tech").innerHTML="Could not load technical data ("+esc(e.message)+")."}
 busy=false}
 
