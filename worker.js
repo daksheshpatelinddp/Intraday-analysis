@@ -199,10 +199,11 @@ async function yahoo(sym) {
       return c && c[0] ? c[0] : { err: "no data" };
     } catch (e) { return { err: String(e.message || e) }; }
   };
-  const [c1, c5] = await Promise.all([get("interval=1m&range=7d"), get("interval=5m&range=55d")]);
+  // One Yahoo call per stock: 5-minute bars give the 3H/1H/15m/5m trends and all the RVol windows.
+  const c5 = await get("interval=5m&range=55d");
   const out = {};
-  if (c1 && !c1.err) {
-    const ts = c1.timestamp || [], q = ((c1.indicators || {}).quote || [{}])[0], cl = q.close || [], vo = q.volume || [];
+  if (c5 && !c5.err) {
+    const ts = c5.timestamp || [], q = ((c5.indicators || {}).quote || [{}])[0], cl = q.close || [], vo = q.volume || [];
     const lastT = ts.length ? ts[ts.length - 1] : 0, dayOf = (t) => Math.floor((t + 19800) / 86400), pts = [];
     let yv = 0;
     ts.forEach((t, i) => { if (dayOf(t) !== dayOf(lastT)) return; if (cl[i] != null) pts.push([t, cl[i]]); yv += vo[i] || 0; });
@@ -214,12 +215,8 @@ async function yahoo(sym) {
         for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= target) return (lp / pts[i][1] - 1) * 100;
         return null;
       };
-      Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5), m3: back(3), m1: back(1) });
+      Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5) });
     }
-    const w1 = rvWin(c1, 60, [1, 2, 3], 20);
-    if (w1) Object.assign(out, { r1: w1.r[1], r2: w1.r[2], r3: w1.r[3], rb1: w1.rb });
-  }
-  if (c5 && !c5.err) {
     const w5 = rvWin(c5, 300, [1, 3, 6, 12], 20);
     if (w5) {
       Object.assign(out, { r5: w5.r[1], r15: w5.r[3], r30: w5.r[6], r60: w5.r[12], rd: w5.rd, nd: w5.nd, bt: w5.bt, rb: w5.rb });

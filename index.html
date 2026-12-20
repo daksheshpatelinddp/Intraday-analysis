@@ -59,15 +59,15 @@ td b a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--mu)}
 <div class="bar" id="pre"></div><div class="note" id="cnt" style="padding:0 16px 6px"></div>
 <div class="wrap"><table id="tb"></table></div>
 <script>
-var TF=["1D","3H","1H","15m","5m","3m","1m"];
+var TF=["1D","3H","1H","15m","5m"];
 var S=[["RELIANCE","Energy",2890],["ONGC","Energy",268],["BPCL","Energy",610],["HDFCBANK","Banks",1680],["ICICIBANK","Banks",1245],["SBIN","Banks",812],["AXISBANK","Banks",1120],["KOTAKBANK","Banks",1795],["INFY","IT",1710],["TCS","IT",4020],["WIPRO","IT",545],["HCLTECH","IT",1690],["TECHM","IT",1580],["TATAMOTORS","Auto",985],["M&M","Auto",2840],["MARUTI","Auto",12400],["BAJAJ-AUTO","Auto",9250],["SUNPHARMA","Pharma",1810],["CIPLA","Pharma",1495],["DRREDDY","Pharma",1290],["DIVISLAB","Pharma",5920],["TATASTEEL","Metals",158],["JSWSTEEL","Metals",985],["HINDALCO","Metals",705],["VEDL","Metals",468],["HINDUNILVR","FMCG",2460],["ITC","FMCG",438],["NESTLEIND","FMCG",2290],["BRITANNIA","FMCG",5180],["LT","Infra",3640],["ADANIPORTS","Infra",1385],["ULTRACEMCO","Infra",11250],["BAJFINANCE","Financials",7120],["BAJAJFINSV","Financials",1790],["SBILIFE","Financials",1620],["BHARTIARTL","Telecom",1675],["IDEA","Telecom",9.4],["TITAN","Consumer",3380],["ASIANPAINT","Consumer",2410],["DLF","Realty",815]];
 var seed=7;function r(){seed=(seed*16807)%2147483647;return seed/2147483647}
 function g(a){return (r()+r()+r()-1.5)*a}
 var D=[];
 S.forEach(function(s){var pc=s[2],gap=g(1.6),op=pc*(1+gap/100),ltp=op*(1+g(2.2)/100),m=g(1);
-var tr=[(ltp/pc-1)*100,m+g(.6),m+g(.4),m*.6+g(.3),m*.3+g(.2),m*.2+g(.15),g(.1)];
+var tr=[(ltp/pc-1)*100,m+g(.6),m+g(.4),m*.6+g(.3),m*.3+g(.2)];
 var av=Math.round(500000+r()*8e6),rv=.4+r()*3.2,oi=Math.round(1e6+r()*3e7);
-D.push({sym:s[0],sec:s[1],ltp:ltp,pc:pc,op:op,chg:(ltp/pc-1)*100,fo:(ltp/op-1)*100,gap:gap,tr:tr,vol:Math.round(av*rv),rv:rv,yv:Math.round(av*rv*(1+g(.06))),rv5:rv*(.6+r()*.8),rv15:rv*(.7+r()*.6),rvd:rv,rv30:rv*(.6+r()*.8),rv60:rv*(.7+r()*.6),rv1:rv*(.5+r()),rv2:rv*(.5+r()),rv3:rv*(.5+r()),oi:oi,oic:g(14),m1:g(8),m3:g(15),m6:g(25),m12:g(40),al:tr.filter(function(x){return x>0}).length})});
+D.push({sym:s[0],sec:s[1],ltp:ltp,pc:pc,op:op,chg:(ltp/pc-1)*100,fo:(ltp/op-1)*100,gap:gap,tr:tr,vol:Math.round(av*rv),rv:rv,yv:Math.round(av*rv*(1+g(.06))),rv5:rv*(.6+r()*.8),rv15:rv*(.7+r()*.6),rvd:rv,rv30:rv*(.6+r()*.8),rv60:rv*(.7+r()*.6),oi:oi,oic:g(14),m1:g(8),m3:g(15),m6:g(25),m12:g(40),al:tr.filter(function(x){return x>0}).length})});
 function bu(d){if(d.oic==null)return["No OI data",""];var u=d.chg>=0,o=d.oic>=0;return u&&o?["Long buildup","up"]:!u&&o?["Short buildup","dn"]:u?["Short covering","up"]:["Long unwinding","dn"]}
 function p(v){if(v==null)return"–";return (v>0?"+":"")+v.toFixed(2)+"%"}
 function c(v){return v==null?"":v>=0?"up":"dn"}
@@ -80,7 +80,7 @@ function avg(a,f){return a.reduce(function(s,x){return s+f(x)},0)/a.length}
 function ad(a){if(!a.length)return"–";var u=a.filter(function(d){return d.chg>0}).length,n=a.filter(function(d){return d.chg<0}).length;return'<span class="up">▲ '+u+'</span> &nbsp;<span class="dn">▼ '+n+'</span>'}
 function sad(n){var a=D.filter(function(d){return d.sec==n}),f=a.filter(function(d){return d.fno});return ad(a)+(f.length?' &nbsp; <span class="note">F&amp;O</span> '+ad(f):'')}
 function sb(){var e=document.getElementById("sb"),n=se.value;if(!n){e.style.display="none";return}var a=D.filter(function(d){return d.sec==n}),f=a.filter(function(d){return d.fno}),x=avg(a,function(d){return d.chg}),y=avg(a,function(d){return d.fo||0});e.style.display="";e.innerHTML='<button class="chip" id="bk">← All sectors</button><b>'+n+'</b><span class="note">'+a.length+' stocks</span><span>'+ad(a)+'</span>'+(f.length?'<span class="note">F&amp;O</span><span>'+ad(f)+'</span>':'')+'<span class="note">vs close</span><b class="num '+c(x)+'">'+p(x)+'</b><span class="note">vs open</span><b class="num '+c(y)+'">'+p(y)+'</b>'}
-function cfc(d){var t=d.tr.slice(1);if(t.some(function(x){return x==null}))return'<td class="num">–</td>';var dir=d.chg>=0?1:-1,n=t.filter(function(x){return x*dir>0}).length;return'<td class="num '+(dir>0?"up":"dn")+'">'+(dir>0?"▲ ":"▼ ")+n+"/6</td>"}
+function cfc(d){var t=d.tr.slice(1);if(t.some(function(x){return x==null}))return'<td class="num">–</td>';var dir=d.chg>=0?1:-1,n=t.filter(function(x){return x*dir>0}).length;return'<td class="num '+(dir>0?"up":"dn")+'">'+(dir>0?"▲ ":"▼ ")+n+"/4</td>"}
 function mkt(){
 var U=typeof ALL!="undefined"&&ALL.length?ALL:D;
 var pu=function(a){var u=a.filter(function(d){return d.chg>0}).length,n=a.filter(function(d){return d.chg<0}).length;return u+n?Math.round(u*100/(u+n)):null};
@@ -111,7 +111,7 @@ var v=IDX.filter(function(d){return d.vix}),a=IDX.filter(function(d){return !d.v
 var row=function(d,pin){return'<tr'+(pin?' style="font-weight:600"':' data-n="'+d.n+'" style="cursor:pointer"')+'><td><b>'+d.n+'</b>'+(pin?' <span class="note">volatility</span>':'')+'</td><td class="num">'+d.ltp.toFixed(2)+'</td>'+cell(d.chg)+cell(d.fo)+'<td class="num up">'+(d.adv==null?"–":d.adv)+'</td><td class="num dn">'+(d.dec==null?"–":d.dec)+'</td></tr>'};
 t.innerHTML='<thead><tr><th class="l">Index (tap to open its stocks)</th><th>LTP</th><th>vs prev close</th><th>vs open</th><th>Advancing</th><th>Declining</th></tr></thead><tbody>'+v.map(function(d){return row(d,1)}).join("")+a.map(function(d){return row(d,0)}).join("")+'</tbody>'}
 var MVB="chg";
-function mvT(title,rows){return'<section><h2>'+title+'</h2><table style="min-width:1900px;width:100%"><thead><tr><th class="l">Stock</th><th>LTP</th><th>vs prev close</th><th>vs open</th><th>1D</th><th>3H</th><th>1H</th><th>15m</th><th>5m</th><th>3m</th><th>1m</th><th>1M</th><th>3M</th><th>6M</th><th>12M</th><th>RVol 1m</th><th>RVol 2m</th><th>RVol 3m</th><th>RVol 5m</th><th>RVol 15m</th><th>RVol 30m</th><th>RVol 1H</th><th>RVol day</th><th>Volume</th></tr></thead><tbody>'+(rows.length?rows.map(function(d){return'<tr data-s="'+d.sym+'" style="cursor:pointer"><td><b>'+sl(d.sym)+'</b></td><td class="num">'+d.ltp.toFixed(2)+'</td>'+cell(d.chg)+cell(d.fo)+d.tr.map(cell).join("")+[d.m1,d.m3,d.m6,d.m12].map(cell).join("")+rvc(d.rv1)+rvc(d.rv2)+rvc(d.rv3)+rvc(d.rv5)+rvc(d.rv15)+rvc(d.rv30)+rvc(d.rv60)+rvc(d.rvd)+'<td class="num">'+k(d.vol)+'</td></tr>'}).join(""):'<tr><td colspan="24" class="l note">No data yet</td></tr>')+'</tbody></table></section>'}
+function mvT(title,rows){return'<section><h2>'+title+'</h2><table style="min-width:1550px;width:100%"><thead><tr><th class="l">Stock</th><th>LTP</th><th>vs prev close</th><th>vs open</th><th>1D</th><th>3H</th><th>1H</th><th>15m</th><th>5m</th><th>1M</th><th>3M</th><th>6M</th><th>12M</th><th>RVol 5m</th><th>RVol 15m</th><th>RVol 30m</th><th>RVol 1H</th><th>RVol day</th><th>Volume</th></tr></thead><tbody>'+(rows.length?rows.map(function(d){return'<tr data-s="'+d.sym+'" style="cursor:pointer"><td><b>'+sl(d.sym)+'</b></td><td class="num">'+d.ltp.toFixed(2)+'</td>'+cell(d.chg)+cell(d.fo)+d.tr.map(cell).join("")+[d.m1,d.m3,d.m6,d.m12].map(cell).join("")+rvc(d.rv5)+rvc(d.rv15)+rvc(d.rv30)+rvc(d.rv60)+rvc(d.rvd)+'<td class="num">'+k(d.vol)+'</td></tr>'}).join(""):'<tr><td colspan="19" class="l note">No data yet</td></tr>')+'</tbody></table></section>'}
 function renderMv(){document.getElementById("tb").parentNode.style.display="none";document.getElementById("sb").style.display="none";document.getElementById("cnt").textContent=ITNOTE.replace(/^ [–-] /,"");
 var src=typeof ALL!="undefined"&&ALL.length?ALL:D,key=MVB;
 var pool=function(f){return src.filter(function(d){return d[key]!=null&&f(d)})};
@@ -126,9 +126,9 @@ var q=document.getElementById("q").value.toUpperCase(),sc=se.value,mr=+document.
 if(view=="stocks"){document.getElementById("tb").parentNode.style.display="";
 var qs=q.split(/[ ,]+/).filter(Boolean);var rows=D.filter(function(d){return(!sc||d.sec==sc)&&(!qs.length||qs.some(function(z){return d.sym.indexOf(z)>=0}))&&((d.rv15!=null?d.rv15:d.rv)==null||(d.rv15!=null?d.rv15:d.rv)>=mr)&&(!document.getElementById("fno").checked||d.fno)&&(!pr||pr.f(d))});sb();document.getElementById("cnt").textContent=rows.length+" of "+D.length+" stocks match"+ITNOTE+(pr?" – "+pr.n:"");
 rows.sort(function(a,b){var x=val(a,sk),y=val(b,sk);return typeof x=="string"?sd*-x.localeCompare(y):(y-x)*-sd});idq(pr?D.filter(function(d){return!sc||d.sec==sc}):rows);
-var cols=[["sym","Symbol",1],["sec","Sector",1],["ltp","LTP"],["chg","vs prev close"],["fo","vs open"],["gap","Gap at open"]].concat(TF.map(function(x,i){return["tf"+i,x]})).concat([["m1","1M"],["m3","3M"],["m6","6M"],["m12","12M"],["cf","Confirm"],["vol","Volume"],["yv","Yahoo vol"],["rv1","RVol 1m"],["rv2","RVol 2m"],["rv3","RVol 3m"],["rv5","RVol 5m"],["rv15","RVol 15m"],["rv30","RVol 30m"],["rv60","RVol 1H"],["rvd","RVol day"],["oic","OI change"],["oib","OI signal",1]]);
+var cols=[["sym","Symbol",1],["sec","Sector",1],["ltp","LTP"],["chg","vs prev close"],["fo","vs open"],["gap","Gap at open"]].concat(TF.map(function(x,i){return["tf"+i,x]})).concat([["m1","1M"],["m3","3M"],["m6","6M"],["m12","12M"],["cf","Confirm"],["vol","Volume"],["yv","Yahoo vol"],["rv5","RVol 5m"],["rv15","RVol 15m"],["rv30","RVol 30m"],["rv60","RVol 1H"],["rvd","RVol day"],["oic","OI change"],["oib","OI signal",1]]);
 t.innerHTML=head(cols)+"<tbody>"+rows.map(function(d){var b=bu(d);
-return'<tr><td><b>'+sl(d.sym)+'</b>'+(d.eod?' <span class="note">EOD</span>':'')+(d.fno?' <span class="note">F&amp;O</span>':'')+'</td><td class="l sec">'+d.sec+'</td><td class="num">'+d.ltp.toFixed(2)+"</td>"+cell(d.chg)+cell(d.fo)+cell(d.gap)+d.tr.map(cell).join("")+[d.m1,d.m3,d.m6,d.m12].map(cell).join("")+cfc(d)+"<td class=\"num\">"+k(d.vol)+"</td>"+yvc(d)+rvc(d.rv1)+rvc(d.rv2)+rvc(d.rv3)+rvc(d.rv5)+rvc(d.rv15)+rvc(d.rv30)+rvc(d.rv60)+rvc(d.rvd)+'<td class="num '+c(d.oic)+'">'+p(d.oic)+'</td><td class="l"><span class="tag '+b[1]+'">'+b[0]+"</span></td></tr>"}).join("")+"</tbody>";
+return'<tr><td><b>'+sl(d.sym)+'</b>'+(d.eod?' <span class="note">EOD</span>':'')+(d.fno?' <span class="note">F&amp;O</span>':'')+'</td><td class="l sec">'+d.sec+'</td><td class="num">'+d.ltp.toFixed(2)+"</td>"+cell(d.chg)+cell(d.fo)+cell(d.gap)+d.tr.map(cell).join("")+[d.m1,d.m3,d.m6,d.m12].map(cell).join("")+cfc(d)+"<td class=\"num\">"+k(d.vol)+"</td>"+yvc(d)+rvc(d.rv5)+rvc(d.rv15)+rvc(d.rv30)+rvc(d.rv60)+rvc(d.rvd)+'<td class="num '+c(d.oic)+'">'+p(d.oic)+'</td><td class="l"><span class="tag '+b[1]+'">'+b[0]+"</span></td></tr>"}).join("")+"</tbody>";
 }else{
 document.getElementById("cnt").textContent="";document.getElementById("sb").style.display="none";var S2=sectors.map(function(n){var a=D.filter(function(d){return d.sec==n});return{sym:n,n:a.length,chg:avg(a,function(d){return d.chg}),fo:avg(a,function(d){return d.fo}),gap:avg(a,function(d){return d.gap}),tr:TF.map(function(_,i){return avg(a,function(d){return d.tr[i]})}),adv:a.filter(function(d){return d.chg>0}).length,rv:avg(a,function(d){return d.rv}),oic:avg(a,function(d){return d.oic})}});
 S2.sort(function(a,b){var x=val(a,sk),y=val(b,sk);return typeof x=="string"?sd*-x.localeCompare(y):(y-x)*sd*-1});
@@ -140,7 +140,7 @@ document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function
 ["input","change"].forEach(function(ev){document.getElementById("q").addEventListener(ev,render);se.addEventListener(ev,render);document.getElementById("rv").addEventListener(ev,render)});
 var pr=null;
 var P=[
-{n:"Bullish, all timeframes",f:function(d){return d.al>=6&&d.rv>=1.5},s:["al",-1]},
+{n:"Bullish, all timeframes",f:function(d){return d.al>=4&&d.rv>=1.5},s:["al",-1]},
 {n:"Bearish, all timeframes",f:function(d){return d.al<=1&&d.rv>=1.5},s:["al",1]},
 {n:"Gap up with volume",f:function(d){return d.gap>=1&&d.rv>=1.5},s:["gap",-1]},
 {n:"Gap down with volume",f:function(d){return d.gap<=-1&&d.rv>=1.5},s:["gap",1]},
@@ -150,7 +150,7 @@ var P=[
 {n:"Short covering",f:function(d){return bu(d)[0]=="Short covering"},s:["oic",1]},
 {n:"Above open and prev close",f:function(d){return d.chg>0&&d.fo>0},s:["fo",-1]},
 {n:"Below open and prev close",f:function(d){return d.chg<0&&d.fo<0},s:["fo",1]},
-{n:"Momentum now (15m to 1m green)",f:function(d){return d.tr[3]>0&&d.tr[4]>0&&d.tr[5]>0&&d.tr[6]>0},s:["tf4",-1]}];
+{n:"Momentum now (15m and 5m green)",f:function(d){return d.tr[3]>0&&d.tr[4]>0},s:["tf4",-1]}];
 function pb(){document.getElementById("pre").innerHTML=P.map(function(x,i){return'<button class="chip" data-i="'+i+'" aria-pressed="'+(pr==x)+'">'+(i<9?'<i>'+(i+1)+'</i>':'')+x.n+'</button>'}).join("")}
 function setP(i){var x=P[i];pr=pr==x?null:x;if(pr){sk=pr.s[0];sd=pr.s[1]}pb();render()}
 document.getElementById("pre").addEventListener("click",function(e){var b=e.target.closest("button");if(b)setP(+b.getAttribute("data-i"))});
@@ -164,7 +164,7 @@ var API="https://intraday-analysis.daksheshpatelin.workers.dev/api/market"; /* p
 var q3=0,LIVE=false,ALL=[],ALLN=[],UNI="All",IDXSEL=null;
 var UN=["All","Nifty 50","Nifty Next 50","Nifty 100","F&O","Nifty 500","Midcap 150","Smallcap 250","Microcap 250","Total Market","All NSE"];
 function base(p){return API.replace("/api/market",p)}
-function toD(s){var d={sym:s.sym,sec:s.sec,ltp:s.ltp,pc:s.pc,op:s.op,chg:s.chg,fo:s.fo,gap:s.gap,tr:[s.chg,null,null,null,null,null,null],vol:s.vol,rv:null,oi:s.oi,oic:s.oic,al:null,fno:s.fno,m1:s.m1,m3:null,m6:null,m12:s.m12,ix:s.ix||[],eod:s.eod,yv:null,rv5:null,rv15:null,rvd:null,rv30:null,rv60:null,rv1:null,rv2:null,rv3:null,cf:null};applyIT(d);return d}
+function toD(s){var d={sym:s.sym,sec:s.sec,ltp:s.ltp,pc:s.pc,op:s.op,chg:s.chg,fo:s.fo,gap:s.gap,tr:[s.chg,null,null,null,null],vol:s.vol,rv:null,oi:s.oi,oic:s.oic,al:null,fno:s.fno,m1:s.m1,m3:null,m6:null,m12:s.m12,ix:s.ix||[],eod:s.eod,yv:null,rv5:null,rv15:null,rvd:null,rv30:null,rv60:null,cf:null};applyIT(d);return d}
 function chips(){document.getElementById("un").innerHTML=UN.map(function(u,i){var n=u=="All"?ALL.length:u=="All NSE"?ALLN.length:ALL.filter(function(d){return d.ix.indexOf(u)>=0}).length;return n||u=="All NSE"?'<button class="chip" data-u="'+i+'" aria-pressed="'+(u==UNI&&!IDXSEL)+'">'+u+(n?' <span class="note">'+n+'</span>':'')+'</button>':''}).join("")}
 function fillSec(){sectors.length=0;D.forEach(function(d){if(sectors.indexOf(d.sec)<0)sectors.push(d.sec)});sectors.sort();var cur=se.value;se.innerHTML='<option value="">All sectors</option>'+sectors.map(function(x){return"<option>"+x+"</option>"}).join("");se.value=sectors.indexOf(cur)>=0?cur:""}
 function goSym(s){IDXSEL=null;UNI="All";pr=null;pb();if(ALL.length)applyU(true);se.value="";document.getElementById("q").value=s;window.scrollTo(0,0);document.querySelector('.tabs button[data-v="stocks"]').click()}
@@ -196,9 +196,9 @@ j.stocks.forEach(function(s){ALL.push(toD(s))});applyU(true);if(IDXSEL)openIndex
 sectors.length=0;D.forEach(function(d){if(sectors.indexOf(d.sec)<0)sectors.push(d.sec)});sectors.sort();
 var cur=se.value;se.innerHTML='<option value="">All sectors</option>'+sectors.map(function(x){return"<option>"+x+"</option>"}).join("");se.value=sectors.indexOf(cur)>=0?cur:"";
 if(!LIVE){
-P=P.filter(function(x){return["Bullish, all timeframes","Bearish, all timeframes","Momentum now (15m to 1m green)"].indexOf(x.n)<0});
+P=P.filter(function(x){return["Bullish, all timeframes","Bearish, all timeframes","Momentum now (15m and 5m green)"].indexOf(x.n)<0});
 P.forEach(function(x){if(x.n=="Gap up with volume"){x.n="Gap up 1%+";x.f=function(d){return d.gap!=null&&d.gap>=1}}else if(x.n=="Gap down with volume"){x.n="Gap down 1%+";x.f=function(d){return d.gap!=null&&d.gap<=-1}}else if(x.n=="Volume spike 2x+"){x.n="High volume (top 25%)";x.f=function(d){return d.vol>=q3}}});
-P.push({n:"RVol 2x+ any timeframe",f:function(d){return[d.rv5,d.rv15,d.rv30,d.rv60,d.rvd].some(function(x){return x!=null&&x>=2})},s:["rv15",-1]});P.push({n:"Trend confirmed up",f:function(d){return d.cf!=null&&d.cf>=5&&d.chg>0},s:["cf",-1]});P.push({n:"Trend confirmed down",f:function(d){return d.cf!=null&&d.cf<=-5&&d.chg<0},s:["cf",1]});
+P.push({n:"RVol 2x+ any timeframe",f:function(d){return[d.rv5,d.rv15,d.rv30,d.rv60,d.rvd].some(function(x){return x!=null&&x>=2})},s:["rv15",-1]});P.push({n:"Trend confirmed up",f:function(d){return d.cf!=null&&d.cf>=3&&d.chg>0},s:["cf",-1]});P.push({n:"Trend confirmed down",f:function(d){return d.cf!=null&&d.cf<=-3&&d.chg<0},s:["cf",1]});
 pr=null;pb();
 LIVE=true}
 note("<b>Live NSE data</b> (delayed by NSE’s feed). Trend timeframes and relative volume need a broker feed. Updated <span id=\"ts\">"+new Date(j.ts).toLocaleTimeString("en-IN")+"</span>");
@@ -208,9 +208,9 @@ mkt();render();
 document.getElementById("fno").addEventListener("change",render);
 se.addEventListener("change",function(){document.getElementById("q").value="";render()});
 document.getElementById("sb").addEventListener("click",function(e){if(e.target.closest("#bk"))document.querySelector('.tabs button[data-v="sectors"]').click()});
-var HS={},hsBusy=false,IT={},itBusy=false,itTimer=null,ASOF=0,RB=0,RB1=0,E5="";
+var HS={},hsBusy=false,IT={},itBusy=false,itTimer=null,ASOF=0,RB=0,E5="";
 function applyHS(d){var x=HS[d.sym];if(!x||!x.v)return;d.m3=x.v.m3;d.m6=x.v.m6;if(d.m1==null)d.m1=x.v.m1;if(d.m12==null)d.m12=x.v.m12}
-function applyIT(d){applyHS(d);var x=IT[d.sym];if(!x||!x.v)return;var v=x.v;d.tr[1]=v.h3;d.tr[2]=v.h1;d.tr[3]=v.m15;d.tr[4]=v.m5;d.tr[5]=v.m3;d.tr[6]=v.m1;d.yv=v.yv!=null?v.yv:null;d.rv5=v.r5!=null?v.r5:null;d.rv15=v.r15!=null?v.r15:null;d.rvd=v.rd!=null?v.rd:null;d.rv30=v.r30!=null?v.r30:null;d.rv60=v.r60!=null?v.r60:null;d.rv1=v.r1!=null?v.r1:null;d.rv2=v.r2!=null?v.r2:null;d.rv3=v.r3!=null?v.r3:null;d.al=d.tr.every(function(z){return z!=null})?d.tr.filter(function(z){return z>0}).length:null;var t6=d.tr.slice(1),dr=d.chg>=0?1:-1;d.cf=t6.some(function(z){return z==null})?null:dr*t6.filter(function(z){return z*dr>0}).length}
+function applyIT(d){applyHS(d);var x=IT[d.sym];if(!x||!x.v)return;var v=x.v;d.tr[1]=v.h3;d.tr[2]=v.h1;d.tr[3]=v.m15;d.tr[4]=v.m5;d.yv=v.yv!=null?v.yv:null;d.rv5=v.r5!=null?v.r5:null;d.rv15=v.r15!=null?v.r15:null;d.rvd=v.rd!=null?v.rd:null;d.rv30=v.r30!=null?v.r30:null;d.rv60=v.r60!=null?v.r60:null;d.al=d.tr.every(function(z){return z!=null})?d.tr.filter(function(z){return z>0}).length:null;var t6=d.tr.slice(1),dr=d.chg>=0?1:-1;d.cf=t6.some(function(z){return z==null})?null:dr*t6.filter(function(z){return z*dr>0}).length}
 function idq(rows){if(!API||!rows||itBusy)return;clearTimeout(itTimer);itTimer=setTimeout(function(){runIT(rows);runHS(rows)},300)}
 async function runHS(rows){if(hsBusy||rows.length>120)return;var now=Date.now(),need=rows.filter(function(d){var x=HS[d.sym];return !x||now-x.at>3600000}).map(function(d){return d.sym});if(!need.length)return;hsBusy=true;
 try{for(var i=0;i<need.length;i+=40){var b=need.slice(i,i+40);var r=await fetch(base("/api/history")+"?symbols="+encodeURIComponent(b.join(",")),{cache:"no-store"});var j=await r.json();if(!r.ok||!j.data)throw new Error(j.error||("status "+r.status));b.forEach(function(s){HS[s]={at:Date.now(),v:j.data[s]||null}})}
@@ -221,8 +221,8 @@ if(!need.length)return;
 if(rows.length>120){ITNOTE=" – pick a sector or index to load intraday trends (more than 120 stocks)";return}
 itBusy=true;
 try{for(var i=0;i<need.length;i+=20){var b=need.slice(i,i+20);var r=await fetch(base("/api/intraday")+"?symbols="+encodeURIComponent(b.join(",")),{cache:"no-store"});var j=await r.json();if(!r.ok||!j.data)throw new Error(j.error||("status "+r.status));
-b.forEach(function(s){var v=j.data[s];IT[s]={at:Date.now(),v:v||null};if(v&&v.asof>ASOF)ASOF=v.asof;if(v&&v.rb>RB)RB=v.rb;if(v&&v.rb1>RB1)RB1=v.rb1;if(v&&v.e5)E5=v.e5})}
-ITNOTE=" – intraday trends from Yahoo, as of "+new Date(ASOF*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+" (about 15 min behind)"+(RB?"; RVol uses the 5-min bar ending "+new Date(RB*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):(E5?"; RVol unavailable (Yahoo: "+E5+")":""))+(RB1?"; 1-3 min RVol end "+new Date(RB1*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"");
+b.forEach(function(s){var v=j.data[s];IT[s]={at:Date.now(),v:v||null};if(v&&v.asof>ASOF)ASOF=v.asof;if(v&&v.rb>RB)RB=v.rb;if(v&&v.e5)E5=v.e5})}
+ITNOTE=" – intraday trends from Yahoo, as of "+new Date(ASOF*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+" (about 15 min behind)"+(RB?"; RVol uses the 5-min bar ending "+new Date(RB*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):(E5?"; RVol unavailable (Yahoo: "+E5+")":""));
 D.forEach(applyIT);rows.forEach(applyIT)}
 catch(e){need.forEach(function(s){if(!IT[s])IT[s]={at:Date.now(),v:null}});ITNOTE=" – intraday unavailable ("+e.message+")"}
 itBusy=false;render()}
