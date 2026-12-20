@@ -44,7 +44,7 @@ td b a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--mu)}
 </style></head><body>
 <header><h1>Intraday scanner</h1><span class="note"><b>Sample data.</b> Prices are made up until a live feed is connected. Updated <span id="ts"></span></span></header>
 <div class="mkt" id="mkt"></div>
-<div class="mu" style="padding:0 16px 4px">Trend columns follow Dow theory. ▲ Up = higher highs and higher lows, ▼ Down = lower highs and lower lows, ◆ Side = mixed or the trend has broken. 1m to 3H use candles of that size, 1D and 1M to 3M use daily candles, 6M and 12M use weekly candles.</div>
+<div class="mu" style="padding:0 16px 4px">Trend columns follow Dow theory over a set period of candles. The period is split in two halves and the major high and major low of each half are compared. ▲ Up = both higher and price rose, ▼ Down = both lower and price fell, ◆ Side = price stayed in the same range (a small arrow shows a slight drift). Periods: 1m 30 candles, 3m 20, 5m 24, 15m 16, 1H 12, 3H 6, 1D 10 daily candles, 1M 21 daily, 3M 63 daily, 6M 26 weekly, 12M 52 weekly.</div>
 <div class="sb" id="ib" style="display:none"></div>
 <div class="bar" id="un"></div>
 <div class="rk" id="rk"></div>
@@ -81,7 +81,7 @@ function avg(a,f){return a.reduce(function(s,x){return s+f(x)},0)/a.length}
 function ad(a){if(!a.length)return"–";var u=a.filter(function(d){return d.chg>0}).length,n=a.filter(function(d){return d.chg<0}).length;return'<span class="up">▲ '+u+'</span> &nbsp;<span class="dn">▼ '+n+'</span>'}
 function sad(n){var a=D.filter(function(d){return d.sec==n}),f=a.filter(function(d){return d.fno});return ad(a)+(f.length?' &nbsp; <span class="note">F&amp;O</span> '+ad(f):'')}
 function sb(){var e=document.getElementById("sb"),n=se.value;if(!n){e.style.display="none";return}var a=D.filter(function(d){return d.sec==n}),f=a.filter(function(d){return d.fno}),x=avg(a,function(d){return d.chg}),y=avg(a,function(d){return d.fo||0});e.style.display="";e.innerHTML='<button class="chip" id="bk">← All sectors</button><b>'+n+'</b><span class="note">'+a.length+' stocks</span><span>'+ad(a)+'</span>'+(f.length?'<span class="note">F&amp;O</span><span>'+ad(f)+'</span>':'')+'<span class="note">vs close</span><b class="num '+c(x)+'">'+p(x)+'</b><span class="note">vs open</span><b class="num '+c(y)+'">'+p(y)+'</b>'}
-function dc(v){return v==null?'<td class="num">–</td>':v>0?'<td class="t up" style="text-align:center">▲ Up</td>':v<0?'<td class="t dn" style="text-align:center">▼ Down</td>':'<td style="text-align:center" class="mu">◆ Side</td>'}
+function dc(v){return v==null?'<td class="num">–</td>':v>=1?'<td class="t up" style="text-align:center">▲ Up</td>':v<=-1?'<td class="t dn" style="text-align:center">▼ Down</td>':'<td style="text-align:center" class="mu">◆ Side'+(v>0?" ▲":v<0?" ▼":"")+"</td>"}
 function cfc(d){var t=(d.dw||[]).slice(1,7);if(t.length<6||t.some(function(x){return x==null}))return'<td class="num">–</td>';var dir=d.chg>=0?1:-1,n=t.filter(function(x){return x===dir}).length;return'<td class="num '+(dir>0?"up":"dn")+'">'+(dir>0?"▲ ":"▼ ")+n+"/6</td>"}
 function mkt(){
 var U=typeof ALL!="undefined"&&ALL.length?ALL:D;

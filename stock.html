@@ -78,7 +78,7 @@ function k(n){return n>=1e7?(n/1e7).toFixed(2)+" Cr":n>=1e5?(n/1e5).toFixed(2)+"
 function cl(v){return v==null?"":v>=0?"up":"dn"}
 function fm(v){return v==null?"–":(v>0?"+":"")+v.toFixed(2)+"%"}
 function pc(v){return'<span class="'+cl(v)+'">'+fm(v)+"</span>"}
-function dt(v,p){if(v==null)return p==null?"–":pc(p)+' <span class="mu">(no Dow data)</span>';var l=v>0?"<b class=\"up\">▲ Up</b>":v<0?"<b class=\"dn\">▼ Down</b>":'<b class="mu">◆ Sideways</b>';return l+(p!=null?' <span class="mu">'+fm(p)+"</span>":"")}
+function dt(v,p){if(v==null)return p==null?"–":pc(p)+' <span class="mu">(no Dow data)</span>';var l=v>=1?"<b class=\"up\">▲ Up</b>":v<=-1?"<b class=\"dn\">▼ Down</b>":'<b class="mu">◆ Sideways'+(v>0?" ▲":v<0?" ▼":"")+"</b>";return l+(p!=null?' <span class="mu">'+fm(p)+"</span>":"")}
 function rv(v){return v==null?"–":'<span class="'+(v>=2?"up":"")+'"><b>'+v.toFixed(2)+"x</b></span>"}
 function tm(t){return t?new Date(t*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):""}
 function card(t,rows){return"<section><h2>"+t+"</h2><table><tbody>"+rows.map(function(r){return"<tr><td>"+r[0]+'</td><td style="text-align:right">'+r[1]+"</td></tr>"}).join("")+"</tbody></table></section>"}
@@ -102,7 +102,7 @@ h.push(card("Relative volume (vs earlier sessions)",[["RVol 1m",rv(it.r1)],["RVo
 var sig="–";if(m.oic!=null&&m.chg!=null){var u=m.chg>=0,o=m.oic>=0;sig=u&&o?'<span class="up">Long buildup</span>':!u&&o?'<span class="dn">Short buildup</span>':u?'<span class="up">Short covering</span>':'<span class="dn">Long unwinding</span>'}
 h.push(card("Open interest",[["F&amp;O stock",m.fno?"Yes":"No"],["Open interest",m.oi!=null?k(m.oi):"–"],["OI change",pc(m.oic)],["OI signal",sig]]));
 h.push(card("About this stock",[["Industry",esc(m.sec||"–")],["In indices",esc((m.ix||[]).join(", ")||"–")]]));
-$("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style="margin:10px 0 0">Price, change, volume and OI are NSE data'+(m.eod?" from the last session (this stock has no live feed)":"")+". Trends and RVol come from Yahoo, about 15 min behind"+(it.asof?", as of "+tm(it.asof):"")+(it.rb?"; RVol 5m to day use the bar ending "+tm(it.rb):"")+(it.rb1?"; RVol 1m to 3m end "+tm(it.rb1):"")+". Trends follow Dow theory: Up means higher highs and higher lows, Down means lower highs and lower lows, Sideways means mixed or a broken trend. The grey % beside each is the plain price change. 1m to 3H use candles of that size, 1D to 3M use daily candles, 6M and 12M use weekly candles. Refreshes every minute.</p>"}
+$("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style="margin:10px 0 0">Price, change, volume and OI are NSE data'+(m.eod?" from the last session (this stock has no live feed)":"")+". Trends and RVol come from Yahoo, about 15 min behind"+(it.asof?", as of "+tm(it.asof):"")+(it.rb?"; RVol 5m to day use the bar ending "+tm(it.rb):"")+(it.rb1?"; RVol 1m to 3m end "+tm(it.rb1):"")+". Trends follow Dow theory over a set period of candles: the major high and low of the first half are compared with the second half. Up means both are higher and price rose, Down means both are lower and price fell, Sideways means price stayed in the same range. Periods: 1m 30 candles, 3m 20, 5m 24, 15m 16, 1H 12, 3H 6, 1D 10 daily, 1M 21 daily, 3M 63 daily, 6M 26 weekly, 12M 52 weekly. Refreshes every minute.</p>"}
 catch(e){$("tech").innerHTML="Could not load technical data ("+esc(e.message)+")."}
 busy=false}
 

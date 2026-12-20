@@ -169,17 +169,23 @@ function pivots(hi, lo, N) {
   return { H, L };
 }
 
-// Dow theory: 1 = uptrend (higher high and higher low), -1 = downtrend (lower high and lower low), 0 = sideways or trend broken, null = not enough swings
-function dowTrend(hi, lo, cl, N) {
+// Number of candles looked at for each timeframe (the "specific period"). Change these to tune the trend.
+const PERIOD = { i1: 30, i3: 20, i5: 24, i15: 16, h1: 12, h3: 6, d1: 10, m1: 21, m3: 63, m6: 26, m12: 52 };
+
+// Trend over a period: compare the major high and major low of the first half with those of the second half.
+// 1 = up (both higher and price rose), -1 = down (both lower and price fell), 0 = sideways (price stayed in the same range),
+// 0.1 / -0.1 = no clear structure but price is drifting up / down, null = not enough candles.
+function dowTrend(hi, lo, cl) {
   const n = cl.length;
-  if (n < 2 * N + 3) return null;
-  const { H, L } = pivots(hi, lo, N);
-  if (H.length < 2 || L.length < 2) return null;
-  const h1 = hi[H[H.length - 1]], h0 = hi[H[H.length - 2]], l1 = lo[L[L.length - 1]], l0 = lo[L[L.length - 2]], last = cl[n - 1];
-  let t = h1 > h0 && l1 > l0 ? 1 : h1 < h0 && l1 < l0 ? -1 : 0;
-  if (t === 1 && last < l1) t = 0;
-  if (t === -1 && last > h1) t = 0;
-  return t;
+  if (n < 6) return null;
+  const half = Math.floor(n / 2);
+  const HA = Math.max(...hi.slice(0, half)), LA = Math.min(...lo.slice(0, half));
+  const HB = Math.max(...hi.slice(n - half)), LB = Math.min(...lo.slice(n - half));
+  const range = Math.max(...hi) - Math.min(...lo), net = cl[n - 1] - cl[0], e = 0.0005;
+  if (!(range > 0)) return null;
+  if (HB > HA * (1 + e) && LB > LA * (1 + e) && net > 0.25 * range) return 1;
+  if (HB < HA * (1 - e) && LB < LA * (1 - e) && net < -0.25 * range) return -1;
+  return Math.abs(net) < 0.1 * range ? 0 : net > 0 ? 0.1 : -0.1;
 }
 
 function sess(c) {
@@ -204,7 +210,7 @@ function agg(B, size) {
   return o;
 }
 
-const dwOf = (o, n, N) => dowTrend(o.h.slice(-n), o.l.slice(-n), o.c.slice(-n), N);
+const dwOf = (o, n) => dowTrend(o.h.slice(-n), o.l.slice(-n), o.c.slice(-n));
 
 function rvWin(c, step, ws, nPrev) {
   const ts = c.timestamp || [], vo = ((c.indicators || {}).quote || [{}])[0].volume || [], IST = 19800, bars = new Map();
@@ -268,13 +274,13 @@ async function yahoo(sym) {
       Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5), m3: back(3), m1: back(1) });
     }
     const B1 = sess(c1);
-    out.dw = Object.assign(out.dw || {}, { i1: dwOf(agg(B1, 60), 600, 5), i3: dwOf(agg(B1, 180), 400, 4) });
+    out.dw = Object.assign(out.dw || {}, { i1: dwOf(agg(B1, 60), PERIOD.i1), i3: dwOf(agg(B1, 180), PERIOD.i3) });
     const w1 = rvWin(c1, 60, [1, 2, 3], 20);
     if (w1) Object.assign(out, { r1: w1.r[1], r2: w1.r[2], r3: w1.r[3], rb1: w1.rb });
   }
   if (c5 && !c5.err) {
     const B5 = sess(c5);
-    out.dw = Object.assign(out.dw || {}, { i5: dwOf(agg(B5, 300), 375, 3), i15: dwOf(agg(B5, 900), 260, 3), h1: dwOf(agg(B5, 3600), 280, 3), h3: dwOf(agg(B5, 10800), 170, 2) });
+    out.dw = Object.assign(out.dw || {}, { i5: dwOf(agg(B5, 300), PERIOD.i5), i15: dwOf(agg(B5, 900), PERIOD.i15), h1: dwOf(agg(B5, 3600), PERIOD.h1), h3: dwOf(agg(B5, 10800), PERIOD.h3) });
     const w5 = rvWin(c5, 300, [1, 3, 6, 12], 20);
     if (w5) {
       Object.assign(out, { r5: w5.r[1], r15: w5.r[3], r30: w5.r[6], r60: w5.r[12], rd: w5.rd, nd: w5.nd, bt: w5.bt, rb: w5.rb });
@@ -317,7 +323,7 @@ async function yhist(sym) {
       if (k !== wk) { wk = k; W.h.push(D.h[i]); W.l.push(D.l[i]); W.c.push(D.c[i]); }
       else { const j = W.h.length - 1; if (D.h[i] > W.h[j]) W.h[j] = D.h[i]; if (D.l[i] < W.l[j]) W.l[j] = D.l[i]; W.c[j] = D.c[i]; }
     });
-    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12), w: { d1: dwOf(D, 40, 2), m1: dwOf(D, 21, 1), m3: dwOf(D, 63, 3), m6: dwOf(W, 26, 2), m12: dwOf(W, 52, 2) } };
+    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12), w: { d1: dwOf(D, PERIOD.d1), m1: dwOf(D, PERIOD.m1), m3: dwOf(D, PERIOD.m3), m6: dwOf(W, PERIOD.m6), m12: dwOf(W, PERIOD.m12) } };
   } catch (e) { return null; }
 }
 
@@ -408,16 +414,16 @@ function trendOf(H, L) {
 
 async function getLevels(sym) {
   const [d, h, m] = await Promise.all([ychart(sym, "interval=1d&range=1y"), ychart(sym, "interval=60m&range=1mo"), ychart(sym, "interval=15m&range=10d")]);
-  const pack = (c) => {
+  const pack = (c, nb) => {
     if (!c) return null;
     const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], { H, L } = swings(q.high || [], q.low || [], ts, 3);
     const hq = q.high || [], lq = q.low || [], cq = q.close || [], K = { h: [], l: [], c: [] };
     ts.forEach((t, i) => { if (hq[i] != null && lq[i] != null && cq[i] != null) { K.h.push(hq[i]); K.l.push(lq[i]); K.c.push(cq[i]); } });
-    const dt = dwOf(K, 120, 3);
-    const trend = dt === 1 ? "Uptrend (higher high, higher low)" : dt === -1 ? "Downtrend (lower high, lower low)" : dt === 0 ? "Sideways or trend broken" : "Not enough swings";
+    const dt = dwOf(K, nb);
+    const trend = dt === 1 ? "Uptrend (higher high, higher low)" : dt === -1 ? "Downtrend (lower high, lower low)" : dt === null ? "Not enough swings" : dt > 0 ? "Sideways (current move up)" : dt < 0 ? "Sideways (current move down)" : "Sideways";
     return { trend, hs: H.slice(-8), ls: L.slice(-8) };
   };
-  const out = { d: pack(d), h: pack(h), m15: pack(m), pd: null, w52: null };
+  const out = { d: pack(d, 40), h: pack(h, 30), m15: pack(m, 40), pd: null, w52: null };
   if (!out.d && !out.h && !out.m15) throw new Error("Yahoo returned no price history for " + sym);
   if (d) {
     const ts = d.timestamp || [], q = ((d.indicators || {}).quote || [{}])[0], hi = q.high || [], lo = q.low || [], cl = q.close || [];
