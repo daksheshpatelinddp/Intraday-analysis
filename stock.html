@@ -78,7 +78,6 @@ function k(n){return n>=1e7?(n/1e7).toFixed(2)+" Cr":n>=1e5?(n/1e5).toFixed(2)+"
 function cl(v){return v==null?"":v>=0?"up":"dn"}
 function fm(v){return v==null?"–":(v>0?"+":"")+v.toFixed(2)+"%"}
 function pc(v){return'<span class="'+cl(v)+'">'+fm(v)+"</span>"}
-function dt(v,p){if(v==null)return p==null?"–":pc(p)+' <span class="mu">(no Dow data)</span>';var l=v>=1?"<b class=\"up\">▲ Up</b>":v<=-1?"<b class=\"dn\">▼ Down</b>":'<b class="mu">◆ Sideways'+(v>0?" ▲":v<0?" ▼":"")+"</b>";return l+(p!=null?' <span class="mu">'+fm(p)+"</span>":"")}
 function rv(v){return v==null?"–":'<span class="'+(v>=2?"up":"")+'"><b>'+v.toFixed(2)+"x</b></span>"}
 function tm(t){return t?new Date(t*1000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):""}
 function card(t,rows){return"<section><h2>"+t+"</h2><table><tbody>"+rows.map(function(r){return"<tr><td>"+r[0]+'</td><td style="text-align:right">'+r[1]+"</td></tr>"}).join("")+"</tbody></table></section>"}
@@ -93,16 +92,15 @@ if(!m&&!it){$("tech").innerHTML="No data found for "+esc(sym)+". Check the symbo
 m=m||{};it=it||{};hs=hs||{};if(m.ltp!=null){LTP=m.ltp;prefill();drawLevels();calc()}
 var h=[];
 h.push(card("Price",[["Last price",m.ltp!=null?m.ltp.toFixed(2):"–"],["Previous close",m.pc!=null?m.pc.toFixed(2):"–"],["Today’s open",m.op!=null?m.op.toFixed(2):"–"],["Change from previous close",pc(m.chg)],["Change from open",pc(m.fo)],["Gap at open",pc(m.gap)]]));
-var dw=it.dw||{},hw=hs.w||{};
-h.push(card("Dow trend: day and intraday",[["1D",dt(hw.d1,m.chg)],["3H",dt(dw.h3,it.h3)],["1H",dt(dw.h1,it.h1)],["15m",dt(dw.i15,it.m15)],["5m",dt(dw.i5,it.m5)],["3m",dt(dw.i3,it.m3)],["1m",dt(dw.i1,it.m1)]]));
-h.push(card("Dow trend: longer term",[["1M",dt(hw.m1,m.m1!=null?m.m1:hs.m1)],["3M",dt(hw.m3,hs.m3)],["6M",dt(hw.m6,hs.m6)],["12M",dt(hw.m12,m.m12!=null?m.m12:hs.m12)]]));
+h.push(card("Trend: day and intraday",[["1D",pc(m.chg)],["3H",pc(it.h3)],["1H",pc(it.h1)],["15m",pc(it.m15)],["5m",pc(it.m5)],["3m",pc(it.m3)],["1m",pc(it.m1)]]));
+h.push(card("Trend: longer term",[["1M",pc(m.m1!=null?m.m1:hs.m1)],["3M",pc(hs.m3)],["6M",pc(hs.m6)],["12M",pc(m.m12!=null?m.m12:hs.m12)]]));
 var df=m.vol>0&&it.yv?(it.yv/m.vol-1)*100:null;
 h.push(card("Volume",[["NSE volume",m.vol!=null?k(m.vol):"–"],["Yahoo volume",it.yv?k(it.yv):"–"],["Yahoo vs NSE",df==null?"–":'<span class="'+(Math.abs(df)>10?"dn":"")+'">'+(df>0?"+":"")+df.toFixed(0)+"%</span>"]]));
 h.push(card("Relative volume (vs earlier sessions)",[["RVol 1m",rv(it.r1)],["RVol 2m",rv(it.r2)],["RVol 3m",rv(it.r3)],["RVol 5m",rv(it.r5)],["RVol 15m",rv(it.r15)],["RVol 30m",rv(it.r30)],["RVol 1H",rv(it.r60)],["RVol day",rv(it.rd)]]));
 var sig="–";if(m.oic!=null&&m.chg!=null){var u=m.chg>=0,o=m.oic>=0;sig=u&&o?'<span class="up">Long buildup</span>':!u&&o?'<span class="dn">Short buildup</span>':u?'<span class="up">Short covering</span>':'<span class="dn">Long unwinding</span>'}
 h.push(card("Open interest",[["F&amp;O stock",m.fno?"Yes":"No"],["Open interest",m.oi!=null?k(m.oi):"–"],["OI change",pc(m.oic)],["OI signal",sig]]));
 h.push(card("About this stock",[["Industry",esc(m.sec||"–")],["In indices",esc((m.ix||[]).join(", ")||"–")]]));
-$("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style="margin:10px 0 0">Price, change, volume and OI are NSE data'+(m.eod?" from the last session (this stock has no live feed)":"")+". Trends and RVol come from Yahoo, about 15 min behind"+(it.asof?", as of "+tm(it.asof):"")+(it.rb?"; RVol 5m to day use the bar ending "+tm(it.rb):"")+(it.rb1?"; RVol 1m to 3m end "+tm(it.rb1):"")+". Trends follow Dow theory over a set period of candles: the major high and low of the first half are compared with the second half. Up means both are higher and price rose, Down means both are lower and price fell, Sideways means price stayed in the same range. Periods: 1m 30 candles, 3m 20, 5m 24, 15m 16, 1H 12, 3H 6, 1D 10 daily, 1M 21 daily, 3M 63 daily, 6M 26 weekly, 12M 52 weekly. Refreshes every minute.</p>"}
+$("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style="margin:10px 0 0">Price, change, volume and OI are NSE data'+(m.eod?" from the last session (this stock has no live feed)":"")+". Trends and RVol come from Yahoo, about 15 min behind"+(it.asof?", as of "+tm(it.asof):"")+(it.rb?"; RVol 5m to day use the bar ending "+tm(it.rb):"")+(it.rb1?"; RVol 1m to 3m end "+tm(it.rb1):"")+". 3M and 6M use daily prices. Refreshes every minute.</p>"}
 catch(e){$("tech").innerHTML="Could not load technical data ("+esc(e.message)+")."}
 busy=false}
 
@@ -114,7 +112,7 @@ function lvTxt(a,ref){return a.length?a.map(function(p){return"<b>"+f2(p)+'</b> 
 async function loadLevels(){try{LV=await jget("/api/levels?symbol="+E)}catch(e){LV={error:e.message}}drawLevels();calc()}
 function drawLevels(){var o=$("lv");if(!LV){return}if(LV.error){o.textContent="Could not load levels ("+LV.error+").";return}
 var ref=LTP;if(ref==null){o.textContent="Waiting for the live price…";return}
-var rows=[["Daily","d"],["Hourly","h"],["15 min","m15"]].map(function(t){var x=LV[t[1]];return x?"<tr><td>"+t[0]+'</td><td class="'+(/^Up/.test(x.trend)?"up":/^Down/.test(x.trend)?"dn":"")+'">'+esc(x.trend)+"</td><td>"+lvTxt(near((x.hs||[]).concat(x.ls||[]),ref,true,3),ref)+"</td><td>"+lvTxt(near((x.hs||[]).concat(x.ls||[]),ref,false,3),ref)+"</td></tr>":""}).join("");
+var rows=[["Daily","d"],["Hourly","h"],["15 min","m15"]].map(function(t){var x=LV[t[1]];return x?"<tr><td>"+t[0]+"</td><td>"+esc(x.trend)+"</td><td>"+lvTxt(near((x.hs||[]).concat(x.ls||[]),ref,true,3),ref)+"</td><td>"+lvTxt(near((x.hs||[]).concat(x.ls||[]),ref,false,3),ref)+"</td></tr>":""}).join("");
 var ex="";if(LV.pd)ex+="<tr><td>Previous day</td><td></td><td>High <b>"+f2(LV.pd.h)+"</b></td><td>Low <b>"+f2(LV.pd.l)+"</b> &nbsp; Close <b>"+f2(LV.pd.c)+"</b></td></tr>";
 if(LV.w52)ex+="<tr><td>52 weeks</td><td></td><td>High <b>"+f2(LV.w52.h)+"</b></td><td>Low <b>"+f2(LV.w52.l)+"</b></td></tr>";
 o.innerHTML="<table><thead><tr><th>Timeframe</th><th>Dow trend</th><th>Resistance above price (long targets)</th><th>Support below price (short targets)</th></tr></thead><tbody>"+rows+ex+"</tbody></table>"}
