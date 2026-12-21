@@ -134,7 +134,7 @@ async function getLive(ck, log) {
     const n = x.index || x.indexSymbol, ltp = num(x.last), pc = num(x.previousClose), op = num(x.open);
     const adv = num(x.advances), dec = num(x.declines), unc = num(x.unchanged), vix = /VIX/i.test(n || "");
     if (!n || !(ltp > 0)) return;
-    if (!vix && !((adv || 0) + (dec || 0) + (unc || 0) > 0)) return;
+    if (!vix && !SECRE.test(n) && !((adv || 0) + (dec || 0) + (unc || 0) > 0)) return;
     const chg = num(x.percentChange) != null ? num(x.percentChange) : pc ? (ltp / pc - 1) * 100 : null;
     indices.push({ n, ltp, chg, fo: op > 0 ? (ltp / op - 1) * 100 : null, adv, dec, unc, vix, key: x.key || "" });
   });
@@ -393,6 +393,7 @@ async function serve(req, ctx, ttl, build) {
   }
 }
 
+const SECRE = /^NIFTY (PSU BANK|REALTY|CONSUMER DURABLES|FMCG|COMMODITIES|INFRASTRUCTURE|HEALTHCARE|(INDIA )?CONSUMPTION|.*POWER|SERVICES? SECTOR|METAL|PRIVATE BANK|AUTO|PHARMA|ENERGY|IT|OIL|PSE|MEDIA|(INDIA )?DEFENCE)/i;
 // ===== Our strategy scan =====
 const ema = (a, n) => { const k = 2 / (n + 1); let e = null; return a.map((v) => (e = e == null ? v : v * k + e * (1 - k))); };
 function todayBars(c) {
@@ -445,13 +446,13 @@ async function checkOne(sym, dir) {
 }
 async function buildStrategy(log) {
   const live = await getLive(await getCookies(), log), S = live.stocks;
-  const SEC20 = [["PSU Bank",/^NIFTY PSU BANK$/i],["Realty",/^NIFTY REALTY$/i],["Cons. Durables",/^NIFTY CONSUMER DURABLES$/i],["FMCG",/^NIFTY FMCG$/i],["Commodities",/^NIFTY COMMODITIES$/i],["Infra",/^NIFTY INFRASTRUCTURE$/i],["Healthcare",/^NIFTY HEALTHCARE( INDEX)?$/i],["Consumption",/^NIFTY (INDIA )?CONSUMPTION$/i],["Power",/^NIFTY POWER$/i],["Services",/^NIFTY SERVICES? SECTOR$/i],["Metal",/^NIFTY METAL$/i],["Private Bank",/^NIFTY PRIVATE BANK$/i],["Auto",/^NIFTY AUTO$/i],["Pharma",/^NIFTY PHARMA$/i],["Energy",/^NIFTY ENERGY$/i],["IT",/^NIFTY IT$/i],["Oil & Gas",/^NIFTY OIL (&|AND) GAS$/i],["PSE",/^NIFTY PSE$/i],["Media",/^NIFTY MEDIA$/i],["Defence",/^NIFTY (INDIA )?DEFENCE$/i]];
+  const SEC20 = [["PSU Bank",/^NIFTY PSU BANK$/i],["Realty",/^NIFTY REALTY$/i],["Cons. Durables",/^NIFTY CONSUMER DURABLES$/i],["FMCG",/^NIFTY FMCG$/i],["Commodities",/^NIFTY COMMODITIES$/i],["Infra",/^NIFTY INFRASTRUCTURE$/i],["Healthcare",/^NIFTY HEALTHCARE( INDEX)?$/i],["Consumption",/^NIFTY (INDIA )?CONSUMPTION$/i],["Power",/^NIFTY .*POWER/i],["Services",/^NIFTY SERVICES? SECTOR$/i],["Metal",/^NIFTY METAL$/i],["Private Bank",/^NIFTY PRIVATE BANK$/i],["Auto",/^NIFTY AUTO$/i],["Pharma",/^NIFTY PHARMA$/i],["Energy",/^NIFTY ENERGY$/i],["IT",/^NIFTY IT$/i],["Oil & Gas",/^NIFTY OIL (&|AND) GAS$/i],["PSE",/^NIFTY PSE$/i],["Media",/^NIFTY MEDIA$/i],["Defence",/^NIFTY (INDIA )?DEFENCE$/i]];
   const miss = [], list = [];
   SEC20.forEach(([lbl, re]) => { const f = live.indices.find((i) => !i.vix && re.test(i.n)); if (f) list.push({ ...f, lbl }); else miss.push(lbl); });
   const secs = list.map((i) => ({ n: i.n, lbl: i.lbl, chg: i.chg, fo: i.fo, adv: i.adv, dec: i.dec })).sort((a, b) => (b.fo || 0) - (a.fo || 0));
   const bull = secs.filter((x) => x.fo > 0).length, bear = secs.filter((x) => x.fo < 0).length, call = bull > 11 ? 1 : bear > 11 ? -1 : 0;
   const cands = call ? S.filter((s) => s.fo != null && s.chg * call > 0 && s.fo * call > 0 && s.vol >= 200000).sort((a, b) => Math.abs(b.fo) - Math.abs(a.fo)).slice(0, 24).map((s) => ({ sym: s.sym, sec: s.sec, ltp: s.ltp, chg: s.chg, fo: s.fo, vol: s.vol })) : [];
-  return { ts: new Date().toISOString(), call, bull, bear, n: secs.length, miss, secs, cands };
+  return { ts: new Date().toISOString(), call, bull, bear, n: secs.length, miss, secs, cands, names: live.indices.map((i) => i.n) };
 }
 
 export default {
