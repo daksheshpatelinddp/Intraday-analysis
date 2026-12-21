@@ -27,7 +27,7 @@ async function run(){
  try{
   const s=await j("/api/strategy"),dir=s.call;
   ts.textContent="updated "+new Date(s.ts).toLocaleTimeString();
-  bias.innerHTML=`<b>Market call: <span class="${dir>0?"up":dir<0?"dn":""}">${dir>0?"LONG":dir<0?"SHORT":"NO TRADE"}</span></b> &nbsp; bullish sectors ${s.bull} / bearish ${s.bear} of ${s.n} <span class="mu">(vs open)</span><div class="chips">${s.secs.map(x=>`<span style="background:rgba(${x.fo>0?"22,163,74":"220,38,38"},${Math.min(Math.abs(x.fo)/1.5,1)*.7+.15})">${x.n.replace("NIFTY ","")} ${f(x.fo)}% <small>▲${x.adv==null?"–":x.adv} ▼${x.dec==null?"–":x.dec}</small></span>`).join("")}</div>`;
+  bias.innerHTML=`<b>Market call: <span class="${dir>0?"up":dir<0?"dn":""}">${dir>0?"LONG":dir<0?"SHORT":"NO TRADE"}</span></b> &nbsp; bullish sectors ${s.bull} / bearish ${s.bear} of ${s.n} <span class="mu">(vs open)</span>${s.miss&&s.miss.length?`<br><span class="mu">Not found on NSE feed: ${s.miss.join(", ")}</span>`:""}<div class="chips">${s.secs.map(x=>`<span style="background:rgba(${x.fo>0?"22,163,74":"220,38,38"},${Math.min(Math.abs(x.fo)/1.5,1)*.7+.15})">${x.lbl||x.n} ${f(x.fo)}% <small>▲${x.adv==null?"–":x.adv} ▼${x.dec==null?"–":x.dec}</small></span>`).join("")}</div>`;
   if(!dir){tb.innerHTML="";st.textContent="No trade: 11 or fewer sectors on either side.";return}
   const rows=[];st.textContent="Checking "+s.cands.length+" candidates…";
   for(let i=0;i<s.cands.length;i+=8){
