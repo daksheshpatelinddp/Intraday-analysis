@@ -393,6 +393,66 @@ async function serve(req, ctx, ttl, build) {
   }
 }
 
+// ===== Our strategy scan =====
+const ema = (a, n) => { const k = 2 / (n + 1); let e = null; return a.map((v) => (e = e == null ? v : v * k + e * (1 - k))); };
+function todayBars(c) {
+  const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], day = (t) => Math.floor((t + 19800) / 86400), out = [];
+  if (!ts.length || day(ts[ts.length - 1]) !== day(Date.now() / 1000)) return out;
+  ts.forEach((t, i) => { if (day(t) === day(ts[ts.length - 1]) && q.close[i] != null && q.high[i] != null) out.push({ t, h: q.high[i], l: q.low[i], c: q.close[i] }); });
+  return out;
+}
+function orbSignal(b, dir) {
+  if (b.length < 4 || (b[0].t + 19800) % 86400 !== 33300) return null;
+  const orb = b.slice(0, 3), H = Math.max(...orb.map((x) => x.h)), L = Math.min(...orb.map((x) => x.l));
+  let sig = null;
+  for (let i = 3; i < b.length - 1; i++) {
+    const A = b[i], B = b[i + 1];
+    if (dir > 0 && A.c > H && B.h > A.h) sig = { entry: A.h, sl: B.l, t: B.t };
+    if (dir < 0 && A.c < L && B.l < A.l) sig = { entry: A.l, sl: B.h, t: B.t };
+  }
+  return { orbH: H, orbL: L, sig };
+}
+async function dow(sym) {
+  const [d, h, m] = await Promise.all([ychart(sym, "interval=1d&range=1y"), ychart(sym, "interval=60m&range=1mo"), ychart(sym, "interval=15m&range=10d")]);
+  const pack = (c) => {
+    if (!c) return null;
+    const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], cl = (q.close || []).filter((x) => x != null), { H, L } = swings(q.high || [], q.low || [], ts, 3), tr = trendOf(H, L);
+    const e = cl.length >= 50 ? ema(cl, 50).pop() : null, last = cl[cl.length - 1];
+    return { t: /^Up/.test(tr) && e != null && last > e ? 1 : /^Down/.test(tr) && e != null && last < e ? -1 : 0, H: H.slice(-8), L: L.slice(-8) };
+  };
+  return { d: pack(d), h: pack(h), m: pack(m) };
+}
+function targets(dir, entry, sl, dw) {
+  const risk = Math.abs(entry - sl), lv = [];
+  [dw.d, dw.h, dw.m].forEach((p) => { if (p) (dir > 0 ? p.H : p.L).forEach((x) => { if (dir > 0 ? x[1] > entry : x[1] < entry) lv.push(x[1]); }); });
+  lv.sort((a, b) => (dir > 0 ? a - b : b - a));
+  const u = []; lv.forEach((x) => { if (!u.length || Math.abs(x - u[u.length - 1]) / entry > 0.003) u.push(x); });
+  const rr = (x) => (risk > 0 ? Math.abs(x - entry) / risk : null);
+  if (u.length) return { src: "Dow levels", t: u.slice(0, 3).map((x) => ({ p: x, rr: rr(x) })) };
+  return { src: "Risk:reward", t: [1, 2, 3].map((r) => ({ p: entry + dir * risk * r, rr: r })) };
+}
+async function checkOne(sym, dir) {
+  const c5 = await ychart(sym, "interval=5m&range=30d");
+  if (!c5) return { err: "no Yahoo data" };
+  const w = rvWin(c5, 300, [1], 20), o = orbSignal(todayBars(c5), dir), r5 = w ? w.r[1] : null, out = { r5, rd: w ? w.rd : null, orbH: o && o.orbH, orbL: o && o.orbL, sig: o && o.sig };
+  if (o && o.sig && r5 != null && r5 >= 2) {
+    const dw = await dow(sym);
+    out.tf = { m15: dw.m && dw.m.t, h1: dw.h && dw.h.t, d1: dw.d && dw.d.t };
+    out.trendOk = [dw.m, dw.h, dw.d].every((p) => p && p.t === dir);
+    out.tg = targets(dir, o.sig.entry, o.sig.sl, dw);
+  }
+  return out;
+}
+async function buildStrategy(log) {
+  const live = await getLive(await getCookies(), log), S = live.stocks, by = {};
+  S.forEach((s) => { if (s.sec !== "Other" && s.fo != null) (by[s.sec] = by[s.sec] || []).push(s); });
+  const av = (a, k) => a.reduce((t, x) => t + (x[k] || 0), 0) / a.length;
+  const secs = Object.keys(by).map((n) => ({ n, cnt: by[n].length, chg: av(by[n], "chg"), fo: av(by[n], "fo") })).sort((a, b) => b.fo - a.fo);
+  const bull = secs.filter((x) => x.fo > 0).length, bear = secs.filter((x) => x.fo < 0).length, call = bull > 11 ? 1 : bear > 11 ? -1 : 0;
+  const cands = call ? S.filter((s) => s.fo != null && s.chg * call > 0 && s.fo * call > 0 && s.vol >= 200000).sort((a, b) => Math.abs(b.fo) - Math.abs(a.fo)).slice(0, 24).map((s) => ({ sym: s.sym, sec: s.sec, ltp: s.ltp, chg: s.chg, fo: s.fo, vol: s.vol })) : [];
+  return { ts: new Date().toISOString(), call, bull, bear, n: secs.length, secs, cands };
+}
+
 export default {
   async fetch(req, env, ctx) {
     if (req.method === "OPTIONS") return new Response(null, { headers: { ...CORS, "Access-Control-Allow-Methods": "GET" } });
@@ -467,6 +527,12 @@ export default {
       const sym = (url.searchParams.get("symbol") || "").trim();
       if (!sym) return new Response(JSON.stringify({ error: "symbol missing" }), { status: 400, headers: CORS });
       return serve(req, ctx, 300, () => getLevels(sym));
+    }
+    if (p === "/api/strategy") return serve(req, ctx, 20, () => buildStrategy([]));
+    if (p === "/api/strategy/check") {
+      const syms = (url.searchParams.get("symbols") || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 8), dir = url.searchParams.get("dir") === "-1" ? -1 : 1;
+      if (!syms.length) return new Response(JSON.stringify({ error: "symbols missing" }), { status: 400, headers: CORS });
+      return serve(req, ctx, 45, async () => { const data = {}; await Promise.all(syms.map(async (x) => { data[x] = await checkOne(x, dir); })); return { ts: new Date().toISOString(), data }; });
     }
     if (p === "/api/all") return serve(req, ctx, 60, () => buildAll([]));
     return new Response(JSON.stringify({ ok: true, use: ["/api/market", "/api/index?name=NIFTY BANK", "/api/all"], debug: "/api/market?debug=1" }), { headers: CORS });
