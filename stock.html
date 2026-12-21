@@ -48,7 +48,7 @@ tr.k td{font-weight:600}
 <div class="panel" id="plan">
 <h2 style="margin-top:0">Support and resistance (Dow theory swing levels)</h2>
 <div id="lv" class="tw">Loading levels&hellip;</div>
-<p class="mu" style="margin:6px 0 0">A swing high or low is a peak or trough with 3 lower (or higher) bars on each side. Higher highs with higher lows is an uptrend, lower highs with lower lows is a downtrend. A level price has broken often flips role: an old resistance below price becomes support, and an old support above price becomes resistance. Levels come from Yahoo, about 15 min behind.</p>
+<p class="mu" style="margin:6px 0 0">Each timeframe uses its last 30 bars. An inside bar is skipped, and an engulfing bar replaces the bar it covers. A swing high is a bar whose high beats the bar before and the bar after it, and a swing low is the mirror. Higher highs with higher lows is an uptrend, lower highs with lower lows is a downtrend. A level price has broken often flips role: an old resistance below price becomes support, and an old support above price becomes resistance. Levels come from Yahoo, about 15 min behind.</p>
 <h2>Trade planner</h2>
 <div class="fr">
 <label>Capital (Rs)<input id="pcap" type="number" step="1000" inputmode="decimal"></label>
@@ -102,7 +102,7 @@ h.push(card("Relative volume (vs earlier sessions)",[["RVol 5m",rv(it.r5)],["RVo
 var sig="–";if(m.oic!=null&&m.chg!=null){var u=m.chg>=0,o=m.oic>=0;sig=u&&o?'<span class="up">Long buildup</span>':!u&&o?'<span class="dn">Short buildup</span>':u?'<span class="up">Short covering</span>':'<span class="dn">Long unwinding</span>'}
 h.push(card("Open interest",[["F&amp;O stock",m.fno?"Yes":"No"],["Open interest",m.oi!=null?k(m.oi):"–"],["OI change",pc(m.oic)],["OI signal",sig]]));
 h.push(card("About this stock",[["Industry",esc(m.sec||"–")],["In indices",esc((m.ix||[]).join(", ")||"–")]]));
-$("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style="margin:10px 0 0">Price, change, volume and OI are NSE data'+(m.eod?" from the last session (this stock has no live feed)":"")+". Trends and RVol come from Yahoo, about 15 min behind"+(it.asof?", as of "+tm(it.asof):"")+(it.rb?"; RVol 5m to day use the bar ending "+tm(it.rb):"")+". Trend follows Dow theory: Up = higher highs and higher lows, Down = lower highs and lower lows, otherwise Side. 4H bars are built from 5-minute data (09:15 to 13:15 and 13:15 to 15:30). 1M to 12M compare the second half of the period with the first half. 3M and 6M returns use daily prices. Refreshes every minute.</p>"}
+$("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style="margin:10px 0 0">Price, change, volume and OI are NSE data'+(m.eod?" from the last session (this stock has no live feed)":"")+". Trends and RVol come from Yahoo, about 15 min behind"+(it.asof?", as of "+tm(it.asof):"")+(it.rb?"; RVol 5m to day use the bar ending "+tm(it.rb):"")+". Trend follows Dow theory on the last 30 bars of each timeframe (inside bars skipped, engulfed bars dropped): Up = higher highs and higher lows, Down = lower highs and lower lows, otherwise Side. 4H bars are built from 5-minute data (09:15 to 13:15 and 13:15 to 15:30). 1M to 12M compare the second half of the period with the first half. 3M and 6M returns use daily prices. Refreshes every minute.</p>"}
 catch(e){$("tech").innerHTML="Could not load technical data ("+esc(e.message)+")."}
 busy=false}
 

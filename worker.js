@@ -185,13 +185,50 @@ function rvWin(c, step, ws, nPrev) {
   return { r, rd: vd != null && ad > 0 ? vd / ad : null, nd: prev.length, bt: String(Math.floor(last / 3600)).padStart(2, "0") + ":" + String(Math.floor((last % 3600) / 60)).padStart(2, "0"), rb: today * 86400 + last - IST + step };
 }
 
-// ---- Trend: Dow theory only ---------------------------------------------------------------
-// Up   = last swing high is higher than the one before AND last swing low is higher than the one before (HH + HL),
-//        and price is still above that last swing low.
-// Down = lower highs and lower lows (LH + LL), and price is still below that last swing high.
-// Side = anything else (mixed swings, or the last swing level has been broken).
-// A swing point needs N bars on each side that do not beat it. N = 3 on every timeframe.
+// ---- Trend and swing levels: Dow theory on the last 30 bars of a timeframe -------------------------------
+// Every timeframe (5m, 15m, 1H, 4H, 1D) looks at its last WIN bars only.
+// Step 1, clean the bars:
+//   - an inside bar (high <= previous kept high and low >= previous kept low) is left out, and so is every bar
+//     that stays inside the same kept bar;
+//   - an engulfing bar (covers the previous kept bar's high and low) removes that earlier bar, and any further
+//     earlier bars it also covers. The engulfing bar stays.
+// Step 2, one-bar swings: after cleaning, every bar is an up bar (higher high, higher low) or a down bar (lower high,
+//   lower low), so swings alternate. A swing high is a bar whose high beats the bar before and the bar after it; a
+//   swing low is the mirror.
+// Step 3, Dow: Up = last swing high AND last swing low are both higher than the ones before (and price is still above
+//   that last swing low). Down = both lower (and price still below that last swing high). Otherwise Side.
+//   If the cleaned bars are all up bars (or all down bars) there is no swing yet, and that is read as Up (or Down).
 // Returns "U", "D", "S", or null when there are not enough swings to tell.
+const WIN = 30;
+
+function swingsPA(t, h, l) {
+  const n = t.length, K = [];
+  for (let i = Math.max(0, n - WIN); i < n; i++) {
+    if (h[i] == null || l[i] == null) continue;
+    let skip = false;
+    while (K.length) {
+      const p = K[K.length - 1];
+      if (h[i] <= h[p] && l[i] >= l[p]) { skip = true; break; }
+      if (h[i] >= h[p] && l[i] <= l[p]) { K.pop(); continue; }
+      break;
+    }
+    if (!skip) K.push(i);
+  }
+  const H = [], L = [];
+  for (let j = 1; j < K.length - 1; j++) {
+    const a = K[j - 1], b = K[j], c = K[j + 1];
+    if (h[b] > h[a] && h[b] > h[c]) H.push([t[b], h[b]]);
+    if (l[b] < l[a] && l[b] < l[c]) L.push([t[b], l[b]]);
+  }
+  let mono = 0;
+  if (K.length >= 4) {
+    let ups = 0;
+    for (let j = 1; j < K.length; j++) if (h[K[j]] > h[K[j - 1]]) ups++;
+    mono = ups === K.length - 1 ? 1 : ups === 0 ? -1 : 0;
+  }
+  return { H, L, mono, kept: K.length };
+}
+
 function dowRule(H, L, px) {
   if (H.length < 2 || L.length < 2) return null;
   const h1 = H[H.length - 2][1], h2 = H[H.length - 1][1], l1 = L[L.length - 2][1], l2 = L[L.length - 1][1];
@@ -200,12 +237,21 @@ function dowRule(H, L, px) {
   return "S";
 }
 
-// b = { t, h, l, c } arrays, oldest first.
-function ruleTrend(b, N) {
-  const n = b.c.length;
-  if (n < 2 * N + 4) return null;
-  const sw = swings(b.h, b.l, b.t, N), t = dowRule(sw.H, sw.L, b.c[n - 1]);
-  return t ? { t } : null;
+// b = { t, h, l, c } arrays, oldest first. Returns { t: "U" | "D" | "S", H, L } (t is null when unknown).
+function dowTrend(b) {
+  const sw = swingsPA(b.t, b.h, b.l), px = b.c.length ? b.c[b.c.length - 1] : null;
+  let t = px == null ? null : dowRule(sw.H, sw.L, px);
+  if (!t && sw.mono) t = sw.mono > 0 ? "U" : "D";
+  return { t, H: sw.H, L: sw.L };
+}
+
+function ruleTrend(b) {
+  const r = dowTrend(b);
+  return r.t ? { t: r.t } : null;
+}
+
+function trendLabel(t) {
+  return t === "U" ? "Uptrend (higher highs, higher lows)" : t === "D" ? "Downtrend (lower highs, lower lows)" : t === "S" ? "Sideways or mixed" : "Not enough swings";
 }
 
 // Trading-session 5-minute bars grouped per day: [ts, slot, high, low, close]
@@ -285,7 +331,7 @@ async function yahoo(sym) {
       Object.assign(out, { asof: lt, yv, h4: back(240), h1: back(60), m15: back(15), m5: back(5) });
     }
     const ds = sessBars(c5);
-    const k5 = ruleTrend(packBars(ds.slice(-10), 1), 3), k15 = ruleTrend(packBars(ds.slice(-15), 3), 3), k60 = ruleTrend(packBars(ds.slice(-25), 12), 3), k240 = ruleTrend(packBars(ds, 48, true), 3);
+    const k5 = ruleTrend(packBars(ds.slice(-2), 1)), k15 = ruleTrend(packBars(ds.slice(-3), 3)), k60 = ruleTrend(packBars(ds.slice(-8), 12)), k240 = ruleTrend(packBars(ds.slice(-20), 48, true));
     if (k5) out.t5 = k5.t;
     if (k15) out.t15 = k15.t;
     if (k60) out.t60 = k60.t;
@@ -321,7 +367,7 @@ async function yhist(sym) {
     // Daily trend (1D) and the 1M/3M/6M/12M trends, from raw daily bars.
     const q = (ind.quote || [{}])[0] || {}, hq = q.high || [], lq = q.low || [], cq = q.close || [], B = { t: [], h: [], l: [], c: [] };
     ts.forEach((t, i) => { if (hq[i] != null && lq[i] != null && cq[i] != null) { B.t.push(t); B.h.push(hq[i]); B.l.push(lq[i]); B.c.push(cq[i]); } });
-    const td = ruleTrend(B, 3);
+    const td = ruleTrend(B);
     return {
       m1: back(1), m3: back(3), m6: back(6), m12: back(12),
       td: td ? td.t : null,
@@ -392,31 +438,15 @@ async function ychart(sym, q) {
   } catch (e) { return null; }
 }
 
-function swings(hi, lo, ts, N) {
-  const H = [], L = [];
-  for (let i = N; i < ts.length - N; i++) {
-    let ph = hi[i] != null, pl = lo[i] != null;
-    for (let k = 1; k <= N && (ph || pl); k++) {
-      if (hi[i - k] == null || hi[i + k] == null || hi[i] <= hi[i - k] || hi[i] < hi[i + k]) ph = false;
-      if (lo[i - k] == null || lo[i + k] == null || lo[i] >= lo[i - k] || lo[i] > lo[i + k]) pl = false;
-    }
-    if (ph) H.push([ts[i], hi[i]]);
-    if (pl) L.push([ts[i], lo[i]]);
-  }
-  return { H, L };
-}
-
-function trendOf(H, L, px) {
-  const t = px == null ? null : dowRule(H, L, px);
-  return t === "U" ? "Uptrend (higher highs, higher lows)" : t === "D" ? "Downtrend (lower highs, lower lows)" : t === "S" ? "Sideways or mixed" : "Not enough swings";
-}
-
 async function getLevels(sym) {
   const [d, h, m] = await Promise.all([ychart(sym, "interval=1d&range=1y"), ychart(sym, "interval=60m&range=1mo"), ychart(sym, "interval=15m&range=10d")]);
   const pack = (c) => {
     if (!c) return null;
-    const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], { H, L } = swings(q.high || [], q.low || [], ts, 3), cl = (q.close || []).filter((v) => v != null), px = cl.length ? cl[cl.length - 1] : null;
-    return { trend: trendOf(H, L, px), hs: H.slice(-8), ls: L.slice(-8) };
+    const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0] || {}, hi = q.high || [], lo = q.low || [], cl = q.close || [];
+    const b = { t: [], h: [], l: [], c: [] };
+    ts.forEach((t, i) => { if (hi[i] != null && lo[i] != null && cl[i] != null) { b.t.push(t); b.h.push(hi[i]); b.l.push(lo[i]); b.c.push(cl[i]); } });
+    const r = dowTrend(b);
+    return { trend: trendLabel(r.t), hs: r.H.slice(-8), ls: r.L.slice(-8) };
   };
   const out = { d: pack(d), h: pack(h), m15: pack(m), pd: null, w52: null };
   if (!out.d && !out.h && !out.m15) throw new Error("Yahoo returned no price history for " + sym);

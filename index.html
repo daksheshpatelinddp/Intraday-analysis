@@ -215,7 +215,7 @@ P.forEach(function(x){if(x.n=="Gap up with volume"){x.n="Gap up 1%+";x.f=functio
 P.push({n:"RVol 2x+ any timeframe",f:function(d){return[d.rv5,d.rv15,d.rv30,d.rv60,d.rvd].some(function(x){return x!=null&&x>=2})},s:["rv15",-1]});
 pr=null;pb();
 LIVE=true}
-note("<b>Live NSE data</b> (delayed by NSE’s feed). Trend follows Dow theory: higher highs and higher lows = Up, lower highs and lower lows = Down, otherwise Side. Intraday trends and RVol come from Yahoo. Updated <span id=\"ts\">"+new Date(j.ts).toLocaleTimeString("en-IN")+"</span>");
+note("<b>Live NSE data</b> (delayed by NSE’s feed). Trend follows Dow theory on the last 30 bars of each timeframe (inside bars skipped, engulfed bars dropped): higher highs and higher lows = Up, lower highs and lower lows = Down, otherwise Side. Intraday trends and RVol come from Yahoo. Updated <span id=\"ts\">"+new Date(j.ts).toLocaleTimeString("en-IN")+"</span>");
 mkt();render();
 }catch(e){note("<b>Live data unavailable</b> ("+e.message+"). "+(LIVE?"Showing the last good data.":"Showing sample data."))}
 }
