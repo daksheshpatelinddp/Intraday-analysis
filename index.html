@@ -128,13 +128,18 @@ document.getElementById("mv").addEventListener("click",function(e){var b=e.targe
 var SEC20=[["PSU Bank",/^NIFTY PSU BANK$/i],["Realty",/^NIFTY REALTY$/i],["Cons. Durables",/^NIFTY CONSUMER DURABLES$/i],["FMCG",/^NIFTY FMCG$/i],["Commodities",/^NIFTY COMMODITIES$/i],["Infra",/^NIFTY INFRASTRUCTURE$/i],["Healthcare",/^NIFTY HEALTHCARE( INDEX)?$/i],["Consumption",/^NIFTY (INDIA )?CONSUMPTION$/i],["Services",/^NIFTY SERVICES? SECTOR$/i],["Metal",/^NIFTY METAL$/i],["Private Bank",/^NIFTY PRIVATE BANK$/i],["Auto",/^NIFTY AUTO$/i],["Pharma",/^NIFTY PHARMA$/i],["Energy",/^NIFTY ENERGY$/i],["IT",/^NIFTY IT$/i],["Oil & Gas",/^NIFTY OIL (&|AND) GAS$/i],["PSE",/^NIFTY PSE$/i],["Media",/^NIFTY MEDIA$/i],["Defence",/^NIFTY (INDIA )?DEFENCE$/i]],MISS=[];
 function secList(){var out=[];MISS=[];SEC20.forEach(function(s){var f=IDX.filter(function(d){return !d.vix&&s[1].test(d.n)})[0];if(f){f.lbl=s[0];out.push(f)}else MISS.push(s[0])});return out}
 function heatT(a,key,t){a=a.slice().sort(function(x,y){return(y[key]||0)-(x[key]||0)});return'<section style="grid-column:1/-1"><h2>'+t+'</h2><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px">'+a.map(function(d){var v=d[key]||0,al=Math.min(Math.abs(v)/2.5,1)*.75+.12;return'<div data-n="'+d.n+'" style="cursor:pointer;padding:8px;border-radius:6px;text-align:center;background:rgba('+(v>=0?"22,163,74":"220,38,38")+','+al+')"><b>'+(d.lbl||d.n)+'</b><br>'+p(v)+'<br><small>▲'+(d.adv==null?"–":d.adv)+' ▼'+(d.dec==null?"–":d.dec)+'</small></div>'}).join("")+'</div></section>'}
-async function openSecPanel(name){var sp=document.getElementById("sp");sp.style.display="block";sp.scrollTop=0;document.body.style.overflow="hidden";
+var SPTOK=0;
+async function openSecPanel(name){var tok=++SPTOK,sp=document.getElementById("sp");sp.style.display="block";sp.scrollTop=0;document.body.style.overflow="hidden";
 var lbl=(SEC20.filter(function(s){return s[1].test(name)})[0]||[name])[0];
 sp.innerHTML='<button id="spx" class="chip">← Back to sectors</button> <b>'+lbl+'</b> <span class="note">'+name+'</span><div id="spb" class="note" style="margin:10px 0">Loading stocks…</div>';
 try{var r=await fetch(base("/api/index")+"?name="+encodeURIComponent(name),{cache:"no-store"});var j=await r.json();if(!r.ok||!j.stocks||!j.stocks.length)throw new Error(j.error||("status "+r.status));
-var rows=j.stocks.map(toD).sort(function(x,y){return(y.fo||0)-(x.fo||0)}),up=rows.filter(function(d){return d.fo>0}).length;
-document.getElementById("spb").outerHTML='<div class="note" style="margin:8px 0">'+rows.length+' stocks · '+up+' up / '+(rows.length-up)+' down from open · sorted by % from open · tap a stock to open it</div><div style="overflow-x:auto">'+mvT(lbl+" stocks",rows)+'</div>'}
-catch(e){var b=document.getElementById("spb");if(b)b.textContent="Could not load: "+e.message}}
+var rows=j.stocks.map(toD).sort(function(x,y){return(y.fo||0)-(x.fo||0)}),busy=" Loading trends…";
+var draw=function(){var b=document.getElementById("spb");if(tok!=SPTOK||!b)return;var up=rows.filter(function(d){return d.fo>0}).length;b.className="";b.style.margin="0";
+b.innerHTML='<div class="note" style="margin:8px 0">'+rows.length+' stocks · '+up+' up / '+(rows.length-up)+' down from open · sorted by % from open · trend: ▲ up, ▼ down, ● sideways (Dow swings of the 50 EMA).'+busy+' Tap a stock for details.</div><div style="overflow-x:auto">'+mvT(lbl+" stocks",rows)+'</div>'};
+draw();
+for(var n=0;n<30&&(itBusy||hsBusy);n++)await new Promise(function(z){setTimeout(z,300)});
+await Promise.all([runIT(rows),runHS(rows)]);rows.forEach(applyIT);busy="";draw()}
+catch(e){var b=document.getElementById("spb");if(tok==SPTOK&&b)b.textContent="Could not load: "+e.message}}
 function closeSecPanel(){document.getElementById("sp").style.display="none";document.body.style.overflow=""}
 document.getElementById("sp").addEventListener("click",function(e){if(e.target.closest("#spx")){closeSecPanel();return}if(e.target.closest("a"))return;var tr=e.target.closest("tr[data-s]");if(tr){closeSecPanel();goSym(tr.getAttribute("data-s"))}});
 function renderSecIdx(){document.getElementById("cnt").textContent="";document.getElementById("sb").style.display="none";var t=document.getElementById("tb");t.parentNode.style.display="";
