@@ -97,7 +97,7 @@ h.push(card("Trend: intraday and daily (Dow theory on the 50 EMA)",[["1m",trd(it
 h.push(card("Trend: longer term (daily 50 EMA)",[["1M",trd(hs.tm1)],["3M",trd(hs.tm3)],["6M",trd(hs.tm6)],["12M",trd(hs.tm12)]]));
 var df=m.vol>0&&it.yv?(it.yv/m.vol-1)*100:null;
 h.push(card("Volume",[["NSE volume",m.vol!=null?k(m.vol):"–"],["Yahoo volume",it.yv?k(it.yv):"–"],["Yahoo vs NSE",df==null?"–":'<span class="'+(Math.abs(df)>10?"dn":"")+'">'+(df>0?"+":"")+df.toFixed(0)+"%</span>"]]));
-h.push(card("Relative volume (vs earlier sessions)",[["RVol 5m",rv(it.r5)],["RVol 15m",rv(it.r15)],["RVol 30m",rv(it.r30)],["RVol 1H",rv(it.r60)],["RVol day",rv(it.rd)]]));
+h.push(card("Relative volume (vs earlier sessions)",[["RVol 1m",rv(it.r1)],["RVol 3m",rv(it.r3)],["RVol 5m",rv(it.r5)],["RVol 15m",rv(it.r15)],["RVol 30m",rv(it.r30)],["RVol 1H",rv(it.r60)],["RVol 4H",rv(it.r4)],["RVol day (cumulative)",rv(it.rd)]]));
 var sig="–";if(m.oic!=null&&m.chg!=null){var u=m.chg>=0,o=m.oic>=0;sig=u&&o?'<span class="up">Long buildup</span>':!u&&o?'<span class="dn">Short buildup</span>':u?'<span class="up">Short covering</span>':'<span class="dn">Long unwinding</span>'}
 h.push(card("Open interest",[["F&amp;O stock",m.fno?"Yes":"No"],["Open interest",m.oi!=null?k(m.oi):"–"],["OI change",pc(m.oic)],["OI signal",sig]]));
 h.push(card("About this stock",[["Industry",esc(m.sec||"–")],["In indices",esc((m.ix||[]).join(", ")||"–")]]));
@@ -113,10 +113,10 @@ function lvTxt(a,ref){return a.length?a.map(function(p){return"<b>"+f2(p)+'</b> 
 async function loadLevels(){try{LV=await jget("/api/levels?symbol="+E)}catch(e){LV={error:e.message}}drawLevels();calc()}
 function drawLevels(){var o=$("lv");if(!LV){return}if(LV.error){o.textContent="Could not load levels ("+LV.error+").";return}
 var ref=LTP;if(ref==null){o.textContent="Waiting for the live price…";return}
-var rows=[["Daily","d"],["Hourly","h"],["15 min","m15"]].map(function(t){var x=LV[t[1]];return x?"<tr><td>"+t[0]+"</td><td>"+esc(x.trend)+"</td><td>"+lvTxt(near((x.hs||[]).concat(x.ls||[]),ref,true,3),ref)+"</td><td>"+lvTxt(near((x.hs||[]).concat(x.ls||[]),ref,false,3),ref)+"</td></tr>":""}).join("");
+var rows=[["Daily","d"],["Hourly","h"],["15 min","m15"],["5 min","m5"]].map(function(t){var x=LV[t[1]];return x?"<tr><td>"+t[0]+(x.upto?' <span class="mu">to '+tm(x.upto)+"</span>":"")+"</td><td>"+esc(x.trend)+"</td><td>"+lvTxt(near((x.hs||[]).concat(x.ls||[]),ref,true,3),ref)+"</td><td>"+lvTxt(near((x.hs||[]).concat(x.ls||[]),ref,false,3),ref)+"</td></tr>":""}).join("");
 var ex="";if(LV.pd)ex+="<tr><td>Previous day</td><td></td><td>High <b>"+f2(LV.pd.h)+"</b></td><td>Low <b>"+f2(LV.pd.l)+"</b> &nbsp; Close <b>"+f2(LV.pd.c)+"</b></td></tr>";
 if(LV.w52)ex+="<tr><td>52 weeks</td><td></td><td>High <b>"+f2(LV.w52.h)+"</b></td><td>Low <b>"+f2(LV.w52.l)+"</b></td></tr>";
-o.innerHTML="<table><thead><tr><th>Timeframe</th><th>Dow trend</th><th>Resistance above price (long targets)</th><th>Support below price (short targets)</th></tr></thead><tbody>"+rows+ex+"</tbody></table>"}
+o.innerHTML="<table><thead><tr><th>Timeframe</th><th>Dow trend</th><th>Resistance above price (long targets)</th><th>Support below price (short targets)</th></tr></thead><tbody>"+rows+ex+'</tbody></table><p class="mu" style="margin:6px 0 0">Swing highs and lows use finished candles only; the candle still forming is ignored. Levels refresh every minute as new candles close.</p>'}
 function prefill(){var e=$("pent");if(!e.dataset.t&&LTP!=null&&!e.value)e.value=LTP.toFixed(2)}
 function saveP(){try{localStorage.setItem("plan_v2",$("pcap").value)}catch(e){}}
 function loadP(){try{var c=localStorage.getItem("plan_v2");if(c)$("pcap").value=c}catch(e){}}
@@ -144,5 +144,5 @@ catch(e){$("scr").innerHTML="Could not load the overview here ("+esc(e.message)+
 try{var r2=await fetch(API+"/api/news?symbol="+E+"&name="+encodeURIComponent(name));var k=await r2.json();if(!r2.ok||k.error)throw new Error(k.error||("status "+r2.status));
 $("news").innerHTML=k.news.length?'<div class="news">'+k.news.map(function(n){var d=n.d?new Date(n.d).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";return'<a target="_blank" rel="noopener" href="'+esc(n.l)+'"><b>'+esc(n.t)+'</b><div class="mu">'+esc(n.s)+(n.s&&d?" - ":"")+d+"</div></a>"}).join("")+'</div><div class="mu" style="margin-top:8px">News from '+esc(k.from||"web")+"</div>":"No recent news found."}
 catch(e){$("news").innerHTML="Could not load news here ("+esc(e.message)+"). Use the More news on Google button below."}}
-go();loadTech();setInterval(loadTech,60000);loadLevels();setInterval(loadLevels,300000);
+go();loadTech();setInterval(loadTech,60000);loadLevels();setInterval(loadLevels,60000);
 </script></body></html>

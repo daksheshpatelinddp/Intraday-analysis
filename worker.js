@@ -182,7 +182,9 @@ function rvWin(c, step, ws, nPrev) {
   const tn = [...tb.keys()].filter((td) => td <= last).length;
   const cd = (m) => { let t = 0, n = 0; m.forEach((v, td) => { if (td <= last) { t += v; n++; } }); return n === tn ? t : null; };
   const ad = avg(cd), vd = cd(tb);
-  return { r, rd: vd != null && ad > 0 ? vd / ad : null, nd: prev.length, bt: String(Math.floor(last / 3600)).padStart(2, "0") + ":" + String(Math.floor((last % 3600) / 60)).padStart(2, "0"), rb: today * 86400 + last - IST + step };
+  const bs = Math.floor((last - 33300) / 14400) * 14400 + 33300; // current 4-hour candle (9:15 or 13:15) up to now, vs the same stretch on earlier days
+  const f4 = (m) => { let t = 0; for (let td = bs; td <= last; td += step) { const v = m.get(td); if (v == null) return null; t += v; } return t; }, v4 = f4(tb), a4 = avg(f4);
+  return { r, r4: v4 != null && a4 > 0 ? v4 / a4 : null, rd: vd != null && ad > 0 ? vd / ad : null, nd: prev.length, bt: String(Math.floor(last / 3600)).padStart(2, "0") + ":" + String(Math.floor((last % 3600) / 60)).padStart(2, "0"), rb: today * 86400 + last - IST + step };
 }
 
 // ===== EMA-50 Dow trend: higher highs + higher lows of the 50 EMA line (not candles) =====
@@ -238,13 +240,15 @@ async function yahoo(sym) {
       Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5) });
     }
     out.t5 = emaTrend(cl); out.t15 = emaTrend(resample(ts, cl, 15)); out.t60 = emaTrend(resample(ts, cl, 60)); out.t240 = emaTrend(resample(ts, cl, 240));
+    const tb = todayBars(c5);
+    if (tb.length >= 3 && (tb[0].t + 19800) % 86400 === 33300 && tb[2].t + 300 <= Date.now() / 1000) { out.orbH = Math.max(...tb.slice(0, 3).map((x) => x.h)); out.orbL = Math.min(...tb.slice(0, 3).map((x) => x.l)); }
     const w5 = rvWin(c5, 300, [1, 3, 6, 12], 20);
     if (w5) {
-      Object.assign(out, { r5: w5.r[1], r15: w5.r[3], r30: w5.r[6], r60: w5.r[12], rd: w5.rd, nd: w5.nd, bt: w5.bt, rb: w5.rb });
+      Object.assign(out, { r5: w5.r[1], r15: w5.r[3], r30: w5.r[6], r60: w5.r[12], r4: w5.r4, rd: w5.rd, nd: w5.nd, bt: w5.bt, rb: w5.rb });
       if (w5.r[1] == null) out.e5 = "no matching history (earlier sessions " + w5.nd + ", bar " + w5.bt + ")";
     } else out.e5 = "no completed 5-minute bar";
   } else if (c5) out.e5 = c5.err;
-  if (c1 && !c1.err) { const t1 = c1.timestamp || [], q1 = ((c1.indicators || {}).quote || [{}])[0], k1 = q1.close || []; out.t1 = emaTrend(k1); out.t3 = emaTrend(resample(t1, k1, 3)); }
+  if (c1 && !c1.err) { const t1 = c1.timestamp || [], q1 = ((c1.indicators || {}).quote || [{}])[0], k1 = q1.close || []; out.t1 = emaTrend(k1); out.t3 = emaTrend(resample(t1, k1, 3)); const w1 = rvWin(c1, 60, [1, 3], 20); if (w1) { out.r1 = w1.r[1]; out.r3 = w1.r[3]; } }
   return Object.keys(out).some((k) => k !== "e5") ? out : null;
 }
 
@@ -358,14 +362,19 @@ function trendOf(H, L) {
 }
 
 async function getLevels(sym) {
-  const [d, h, m] = await Promise.all([ychart(sym, "interval=1d&range=1y"), ychart(sym, "interval=60m&range=1mo"), ychart(sym, "interval=15m&range=10d")]);
-  const pack = (c) => {
+  const [d, h, m, m5] = await Promise.all([ychart(sym, "interval=1d&range=1y"), ychart(sym, "interval=60m&range=1mo"), ychart(sym, "interval=15m&range=10d"), ychart(sym, "interval=5m&range=5d")]);
+  const now = Date.now() / 1000;
+  const fin = (t, secs) => Math.min(t + secs, Math.floor((t + 19800) / 86400) * 86400 - 19800 + 55800) <= now; // candle has finished (never later than the 15:30 close)
+  const pack = (c, secs) => {
     if (!c) return null;
-    const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], { H, L } = swings(q.high || [], q.low || [], ts, 3);
-    return { trend: trendOf(H, L), hs: H.slice(-8), ls: L.slice(-8) };
+    let ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], hi = q.high || [], lo = q.low || [], n = ts.length;
+    if (n && !fin(ts[n - 1], secs)) n--; // drop the candle that is still forming
+    ts = ts.slice(0, n); hi = hi.slice(0, n); lo = lo.slice(0, n);
+    const { H, L } = swings(hi, lo, ts, 3);
+    return { trend: trendOf(H, L), hs: H.slice(-8), ls: L.slice(-8), upto: n ? Math.min(ts[n - 1] + secs, Math.floor((ts[n - 1] + 19800) / 86400) * 86400 - 19800 + 55800) : null };
   };
-  const out = { d: pack(d), h: pack(h), m15: pack(m), pd: null, w52: null };
-  if (!out.d && !out.h && !out.m15) throw new Error("Yahoo returned no price history for " + sym);
+  const out = { d: pack(d, 86400), h: pack(h, 3600), m15: pack(m, 900), m5: pack(m5, 300), pd: null, w52: null };
+  if (!out.d && !out.h && !out.m15 && !out.m5) throw new Error("Yahoo returned no price history for " + sym);
   if (d) {
     const ts = d.timestamp || [], q = ((d.indicators || {}).quote || [{}])[0], hi = q.high || [], lo = q.low || [], cl = q.close || [];
     const idx = ts.map((t, i) => i).filter((i) => hi[i] != null && lo[i] != null);
@@ -553,7 +562,7 @@ export default {
     if (p === "/api/levels") {
       const sym = (url.searchParams.get("symbol") || "").trim();
       if (!sym) return new Response(JSON.stringify({ error: "symbol missing" }), { status: 400, headers: CORS });
-      return serve(req, ctx, 300, () => getLevels(sym));
+      return serve(req, ctx, 60, () => getLevels(sym));
     }
     if (p === "/api/strategy") return serve(req, ctx, 20, () => buildStrategy([]));
     if (p === "/api/strategy/check") {
