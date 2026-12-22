@@ -15,7 +15,7 @@ th:first-child,td:first-child{text-align:left}.tag{padding:2px 7px;border-radius
 <div class="box" id="bias">Loading…</div>
 <div id="st" class="mu"></div>
 <div class="wrap"><table id="tb"></table></div>
-<p class="mu" style="font-size:12px">Rules: sector sentiment (10 or more of 19 sectors on one side, vs open) is shown for information only and does not filter the scan: long and short setups are always both scanned. Stock must agree on prev-close and open, trend aligned on 15m, 1H and 1D (Dow swings + 50 EMA), 5m RVol 2x or more, then a 5m candle closes beyond the 15-minute ORB and the next candle breaks its high/low. Stop-loss is the entry candle's low/high. 4H trend is not included yet. Alerts for you to act on, not trading advice.</p>
+<p class="mu" style="font-size:12px">Rules: sector sentiment (10 or more of 19 sectors on one side, vs open) is shown for information only and does not filter the scan: long and short setups are always both scanned. Stock must agree on prev-close and open, trend aligned on 15m, 1H, 4H and 1D (Dow higher highs/lows of the 50 EMA), 5m RVol 2x or more, then a 5m candle closes beyond the 15-minute ORB and the next candle breaks its high/low. Stop-loss is the entry candle's low/high. Alerts for you to act on, not trading advice.</p>
 <script>
 const f=(v,d=2)=>v==null?"–":v.toFixed(d),cl=v=>v>0?"up":v<0?"dn":"";
 const ist=t=>new Date(t*1000+19800000).toISOString().slice(11,16);
@@ -48,8 +48,8 @@ function status(r,dir){
  return["Waiting for ORB break","mu",1]}
 function draw(rows,dir){
  rows.sort((a,b)=>status(a,dir)[2]-status(b,dir)[2]||Math.abs(b.fo)-Math.abs(a.fo));
- tb.innerHTML="<tr><th>Stock</th><th>Side</th><th>LTP</th><th>% open</th><th>RVol 5m</th><th>15m/1H/1D</th><th>ORB</th><th>Status</th><th>Entry</th><th>Stop</th><th>Targets</th></tr>"+rows.map(r=>{
+ tb.innerHTML="<tr><th>Stock</th><th>Side</th><th>LTP</th><th>% open</th><th>RVol 5m</th><th>15m/1H/4H/1D</th><th>ORB</th><th>Status</th><th>Entry</th><th>Stop</th><th>Targets</th></tr>"+rows.map(r=>{
   const [t,c]=status(r,dir),g=r.sig,tf=r.tf;
-  return`<tr><td><b><a href="stock.html?sym=${r.sym}" target="_blank">${r.sym}</a></b></td><td class="${r.dir>0?"up":"dn"}"><b>${r.dir>0?"LONG":"SHORT"}</b></td><td>${f(r.ltp)}</td><td class="${cl(r.fo)}">${f(r.fo)}%</td><td class="${r.r5>=2?"up":""}">${r.r5==null?"–":f(r.r5)+"x"}</td><td>${tf?arrow(tf.m15)+arrow(tf.h1)+arrow(tf.d1):"–"}</td><td>${r.orbH?f(r.orbL)+" – "+f(r.orbH):"–"}</td><td class="${c}"><b>${t}</b>${g?` <span class="mu">${ist(g.t)}</span>`:""}</td><td>${g?f(g.entry):"–"}</td><td>${g?f(g.sl):"–"}</td><td>${r.tg?r.tg.t.map(x=>f(x.p)+" ("+f(x.rr,1)+"R)").join(", ")+` <span class="mu">${r.tg.src}</span>`:"–"}</td></tr>`}).join("")}
+  return`<tr><td><b><a href="stock.html?sym=${r.sym}" target="_blank">${r.sym}</a></b></td><td class="${r.dir>0?"up":"dn"}"><b>${r.dir>0?"LONG":"SHORT"}</b></td><td>${f(r.ltp)}</td><td class="${cl(r.fo)}">${f(r.fo)}%</td><td class="${r.r5>=2?"up":""}">${r.r5==null?"–":f(r.r5)+"x"}</td><td>${tf?arrow(tf.m15)+arrow(tf.h1)+arrow(tf.h4)+arrow(tf.d1):"–"}</td><td>${r.orbH?f(r.orbL)+" – "+f(r.orbH):"–"}</td><td class="${c}"><b>${t}</b>${g?` <span class="mu">${ist(g.t)}</span>`:""}</td><td>${g?f(g.entry):"–"}</td><td>${g?f(g.sl):"–"}</td><td>${r.tg?r.tg.t.map(x=>f(x.p)+" ("+f(x.rr,1)+"R)").join(", ")+` <span class="mu">${r.tg.src}</span>`:"–"}</td></tr>`}).join("")}
 run();setInterval(run,60000);
 </script></body></html>
