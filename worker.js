@@ -596,10 +596,10 @@ export default {
       return serve(req, ctx, 60, () => getLevels(sym));
     }
     if (p === "/api/bars") {
-      const sym = (url.searchParams.get("symbol") || "").toUpperCase().replace(/[^A-Z0-9&_-]/g, ""), iv = url.searchParams.get("iv") === "1d" ? "1d" : "15m";
+      const sym = (url.searchParams.get("symbol") || "").toUpperCase().replace(/[^A-Z0-9&_-]/g, ""), iv = ["1m", "5m", "15m", "1d"].includes(url.searchParams.get("iv")) ? url.searchParams.get("iv") : "15m", RNG = { "1m": "interval=1m&range=5d", "5m": "interval=5m&range=30d", "15m": "interval=15m&range=60d", "1d": "interval=1d&range=2y" }, TTL = { "1m": 60, "5m": 120, "15m": 300, "1d": 900 };
       if (!sym) return new Response(JSON.stringify({ error: "symbol missing" }), { status: 400, headers: CORS });
-      return serve(req, ctx, 900, async () => {
-        const c = await ychart(sym, iv === "1d" ? "interval=1d&range=2y" : "interval=15m&range=60d");
+      return serve(req, ctx, TTL[iv], async () => {
+        const c = await ychart(sym, RNG[iv]);
         if (!c) throw new Error("No Yahoo data for " + sym);
         const q = ((c.indicators || {}).quote || [{}])[0];
         return { sym, iv, t: c.timestamp || [], o: q.open || [], h: q.high || [], l: q.low || [], c: q.close || [], v: q.volume || [] };
