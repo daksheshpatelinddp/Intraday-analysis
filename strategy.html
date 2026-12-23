@@ -12,10 +12,14 @@ th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right;white-s
 th:first-child,td:first-child{text-align:left}.tag{padding:2px 7px;border-radius:4px;font-weight:600;font-size:12px}
 </style></head><body>
 <a href="index.html">← Scanner</a> &nbsp;<b>Our strategy scan</b> <span class="mu" id="ts"></span>
+<details class="tset" style="margin:6px 0;padding:6px 10px;border:1px solid var(--bd);border-radius:8px"><summary>Trend settings: <b id="tcs"></b></summary><div style="margin-top:6px"><select id="tma"><option value="sma">SMA</option><option value="ema">EMA</option></select> length <input id="tln" type="number" min="2" max="200" style="width:64px"> <label><input type="checkbox" id="tpx"> price above the average for up, below for down</label> <button id="tap">Apply</button><div style="margin-top:4px;opacity:.7;font-size:12px">Trend = higher highs and higher lows of the average line (lower highs and lows for down). Applying reloads the page and recalculates every trend arrow.</div></div></details>
 <div class="box" id="bias">Loading…</div>
 <div id="st" class="mu"></div>
 <div class="wrap"><table id="tb"></table></div>
-<p class="mu" style="font-size:12px">Rules: sector sentiment (10 or more of 19 sectors on one side, vs open) is shown for information only and does not filter the scan: long and short setups are always both scanned. Stock must agree on prev-close and open, trend aligned on 15m, 1H, 4H and 1D (Dow higher highs/lows of the 10 SMA, with price on the right side of it), 5m RVol 2x or more, then a 5m candle closes beyond the 15-minute ORB and the next candle breaks its high/low. Stop-loss is the entry candle's low/high. Alerts for you to act on, not trading advice.</p>
+<p class="mu" style="font-size:12px">Rules: sector sentiment (10 or more of 19 sectors on one side, vs open) is shown for information only and does not filter the scan: long and short setups are always both scanned. Stock must agree on prev-close and open, trend aligned on 15m, 1H, 4H and 1D (Dow higher highs/lows of the moving average set in Trend settings, with price on the right side of it), 15m RVol 2x or more on the breakout candle, then a 15-minute candle closes beyond the opening range (the first 15-minute candle) and the next candle breaks its high/low. Stop-loss is the entry candle's low/high. Alerts for you to act on, not trading advice.</p>
+function tcfg(){try{var c=JSON.parse(localStorage.getItem("tcfg")||"{}");return{ma:c.ma=="ema"?"ema":"sma",len:Math.min(200,Math.max(2,parseInt(c.len)||10)),px:c.px===0?0:1}}catch(e){return{ma:"sma",len:10,px:1}}}
+function tq(){var c=tcfg();return"&ma="+c.ma+"&len="+c.len+"&px="+c.px}
+</script>
 <script>
 const f=(v,d=2)=>v==null?"–":v.toFixed(d),cl=v=>v>0?"up":v<0?"dn":"";
 const ist=t=>new Date(t*1000+19800000).toISOString().slice(11,16);
@@ -32,7 +36,7 @@ async function run(){
   for(const dd of [1,-1]){
    const g=s.cands.filter(c=>c.dir===dd);
    for(let i=0;i<g.length;i+=8){
-    const b=g.slice(i,i+8),r=await j("/api/strategy/check?dir="+dd+"&symbols="+b.map(x=>x.sym).join(","));
+    const b=g.slice(i,i+8),r=await j("/api/strategy/check?dir="+dd+"&symbols="+b.map(x=>x.sym).join(",")+tq());
     b.forEach(c=>rows.push({...c,...(r.data[c.sym]||{err:"no data"})}));
     draw(rows,dir);
    }
@@ -42,14 +46,15 @@ async function run(){
  busy=false}
 function status(r,dir){
  if(r.err)return["No data","mu",3];
- if(r.sig&&r.r5>=2&&r.trendOk)return["ENTRY","up",0];
- if(r.sig&&r.r5>=2)return["Trend not aligned","mu",2];
+ if(r.sig&&r.rv>=2&&r.trendOk)return["ENTRY","up",0];
+ if(r.sig&&r.rv>=2)return["Trend not aligned","mu",2];
  if(r.sig)return["Low RVol","mu",2];
  return["Waiting for ORB break","mu",1]}
 function draw(rows,dir){
  rows.sort((a,b)=>status(a,dir)[2]-status(b,dir)[2]||Math.abs(b.fo)-Math.abs(a.fo));
- tb.innerHTML="<tr><th>Stock</th><th>Side</th><th>LTP</th><th>% open</th><th>RVol 5m</th><th>15m/1H/4H/1D</th><th>ORB</th><th>Status</th><th>Entry</th><th>Stop</th><th>Targets</th></tr>"+rows.map(r=>{
+ tb.innerHTML="<tr><th>Stock</th><th>Side</th><th>LTP</th><th>% open</th><th>RVol 15m</th><th>15m/1H/4H/1D</th><th>ORB</th><th>Status</th><th>Entry</th><th>Stop</th><th>Targets</th></tr>"+rows.map(r=>{
   const [t,c]=status(r,dir),g=r.sig,tf=r.tf;
-  return`<tr><td><b><a href="stock.html?sym=${r.sym}" target="_blank">${r.sym}</a></b></td><td class="${r.dir>0?"up":"dn"}"><b>${r.dir>0?"LONG":"SHORT"}</b></td><td>${f(r.ltp)}</td><td class="${cl(r.fo)}">${f(r.fo)}%</td><td class="${r.r5>=2?"up":""}">${r.r5==null?"–":f(r.r5)+"x"}</td><td>${tf?arrow(tf.m15)+arrow(tf.h1)+arrow(tf.h4)+arrow(tf.d1):"–"}</td><td>${r.orbH?f(r.orbL)+" – "+f(r.orbH):"–"}</td><td class="${c}"><b>${t}</b>${g?` <span class="mu">${ist(g.t)}</span>`:""}</td><td>${g?f(g.entry):"–"}</td><td>${g?f(g.sl):"–"}</td><td>${r.tg?r.tg.t.map(x=>f(x.p)+" ("+f(x.rr,1)+"R)").join(", ")+` <span class="mu">${r.tg.src}</span>`:"–"}</td></tr>`}).join("")}
+  return`<tr><td><b><a href="stock.html?sym=${r.sym}" target="_blank">${r.sym}</a></b></td><td class="${r.dir>0?"up":"dn"}"><b>${r.dir>0?"LONG":"SHORT"}</b></td><td>${f(r.ltp)}</td><td class="${cl(r.fo)}">${f(r.fo)}%</td><td class="${r.rv>=2?"up":""}">${r.rv==null?"–":f(r.rv)+"x"}</td><td>${tf?arrow(tf.m15)+arrow(tf.h1)+arrow(tf.h4)+arrow(tf.d1):"–"}</td><td>${r.orbH?f(r.orbL)+" – "+f(r.orbH):"–"}</td><td class="${c}"><b>${t}</b>${g?` <span class="mu">${ist(g.t)}</span>`:""}</td><td>${g?f(g.entry):"–"}</td><td>${g?f(g.sl):"–"}</td><td>${r.tg?r.tg.t.map(x=>f(x.p)+" ("+f(x.rr,1)+"R)").join(", ")+` <span class="mu">${r.tg.src}</span>`:"–"}</td></tr>`}).join("")}
+(function(){var c=tcfg();document.getElementById("tma").value=c.ma;document.getElementById("tln").value=c.len;document.getElementById("tpx").checked=!!c.px;document.getElementById("tcs").textContent=c.ma.toUpperCase()+" "+c.len+(c.px?", price rule on":", price rule off");document.getElementById("tap").onclick=function(){localStorage.setItem("tcfg",JSON.stringify({ma:document.getElementById("tma").value,len:Math.min(200,Math.max(2,parseInt(document.getElementById("tln").value)||10)),px:document.getElementById("tpx").checked?1:0}));location.reload()}})();
 run();setInterval(run,60000);
 </script></body></html>

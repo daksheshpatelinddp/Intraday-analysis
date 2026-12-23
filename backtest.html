@@ -1,0 +1,91 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Backtest</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#fff;--tx:#111;--mu:#666;--bd:#ddd;--up:#16a34a;--dn:#dc2626;--pn:#f6f6f6}
+@media(prefers-color-scheme:dark){:root{--bg:#111;--tx:#eee;--mu:#999;--bd:#333;--pn:#1b1b1b}}
+body{margin:0;padding:10px;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif}
+a{color:inherit}.up{color:var(--up)}.dn{color:var(--dn)}.mu{color:var(--mu)}
+.box{background:var(--pn);border:1px solid var(--bd);border-radius:8px;padding:10px;margin:8px 0}
+button,select,textarea,input{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px 8px;margin:2px 0}
+textarea{width:100%;box-sizing:border-box}.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%}th,td{padding:5px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}h4{margin:14px 0 4px}label{margin-right:10px;white-space:nowrap}
+</style></head><body>
+<a href="index.html">&larr; Scanner</a> &nbsp;<a href="strategy.html">Our strategy</a> &nbsp;<b>Backtest (15-minute candles, Yahoo data)</b>
+<div class="box">
+<div>Stocks: <button id="b30">Top 30 F&amp;O by volume</button> <button id="ball">All F&amp;O</button></div>
+<textarea id="syms" rows="3" placeholder="Or type symbols: RELIANCE, TCS, INFY"></textarea>
+<div>Side <select id="side"><option value="both">Long and short</option><option value="1">Long only</option><option value="-1">Short only</option></select>
+<label>Average <select id="tma"><option value="sma">SMA</option><option value="ema">EMA</option></select> <input id="tln" type="number" min="2" max="200" style="width:60px"></label> <label><input type="checkbox" id="tpx"> price above/below it</label>
+<label><input type="checkbox" id="ft" checked> Trend aligned 15m, 1H, 4H, 1D</label>
+<label><input type="checkbox" id="fr" checked> RVol 15m 2x or more</label>
+<label>Cost % per round trip <input id="cost" type="number" step="0.01" value="0.05" style="width:70px"></label></div>
+<button id="go">Run backtest</button> <span id="st" class="mu"></span></div>
+<div id="out"></div>
+<script>
+const W="https://intraday-analysis.daksheshpatelin.workers.dev",IST=19800,day=t=>Math.floor((t+IST)/86400),tod=t=>(t+IST)%86400;
+const $=i=>document.getElementById(i),f=(v,d=2)=>v==null||!isFinite(v)?"–":v.toFixed(d),cl=v=>v>0?"up":v<0?"dn":"";
+const ema=(a,n)=>{const k=2/(n+1);let e=null;return a.map(v=>(e=e==null?v:v*k+e*(1-k)))};
+let CFG={ma:"sma",len:10,px:1};try{const c=JSON.parse(localStorage.getItem("tcfg")||"{}");CFG={ma:c.ma=="ema"?"ema":"sma",len:Math.min(200,Math.max(2,parseInt(c.len)||10)),px:c.px===0?0:1}}catch(e){}
+const sma=(a,n)=>a.map((_,i)=>i<n-1?null:a.slice(i-n+1,i+1).reduce((t,v)=>t+v,0)/n);
+function swings(hi,lo,N){const H=[],L=[];for(let i=N;i<hi.length-N;i++){let ph=true,pl=true;for(let k=1;k<=N&&(ph||pl);k++){if(hi[i]<=hi[i-k]||hi[i]<hi[i+k])ph=false;if(lo[i]>=lo[i-k]||lo[i]>lo[i+k])pl=false}if(ph)H.push(hi[i]);if(pl)L.push(lo[i])}return{H,L}}
+function resample(ts,cl,mins){const out=[];let key=null;ts.forEach((t,i)=>{const s=t+IST,k=Math.floor(s/86400)*1000+Math.floor(((s%86400)-33300)/(mins*60));if(k===key)out[out.length-1]=cl[i];else{out.push(cl[i]);key=k}});return out}
+function maTrend(c,win){const N=CFG.len;if(c.length<N+20)return null;const m=(CFG.ma=="ema"?ema(c,N):sma(c,N)).slice(N-1),seg=win?m.slice(-win):m;if(seg.length<8)return null;
+const{H,L}=swings(seg,seg,2),h=H.slice(-2),l=L.slice(-2);let t;
+if(h.length==2&&l.length==2)t=h[1]>h[0]&&l[1]>l[0]?1:h[1]<h[0]&&l[1]<l[0]?-1:0;else{const r=(seg[seg.length-1]/seg[0]-1)*100,d=win?.5:.05;t=r>d?1:r<-d?-1:0}
+if(!CFG.px)return t;const px=c[c.length-1],ma=seg[seg.length-1];return t==1&&px>ma?1:t==-1&&px<ma?-1:0}
+async function bars(sym,iv){const r=await fetch(W+"/api/bars?symbol="+encodeURIComponent(sym)+"&iv="+iv),j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return j}
+function clean(j){const a=[];for(let i=0;i<j.t.length;i++){if(j.c[i]==null||j.h[i]==null||j.l[i]==null||j.o[i]==null)continue;a.push({t:j.t[i],o:j.o[i],h:j.h[i],l:j.l[i],c:j.c[i],v:j.v[i]||0})}return a}
+// One trade = a 15m candle (A) closes beyond the first 15m candle's range, then the next candle (B) breaks A's high/low.
+// Entry at A's high/low (or B's open if it gaps), stop at B's low/high. Exits are checked from the candle after B; if stop and target
+// are both inside one candle the stop is assumed first. Next trade only after the previous one is stopped out or the day ends.
+function backtest(sym,B,D,dirs){
+const trades=[],n=B.length,dc=D.map(x=>x.c),dd=D.map(x=>day(x.t)),starts=[],vol={},dcache={};
+for(let i=0;i<n;i++)if(i==0||day(B[i].t)!=day(B[i-1].t))starts.push(i);
+B.forEach(b=>{(vol[tod(b.t)]=vol[tod(b.t)]||[]).push([day(b.t),b.v])});
+starts.forEach((s,k)=>{const e=(k+1<starts.length?starts[k+1]:n)-1,dy=day(B[s].t);if(tod(B[s].t)!=33300||e-s<3)return;
+const H=B[s].h,L=B[s].l;if(!(dy in dcache))dcache[dy]=maTrend(dc.slice(0,dd.filter(x=>x<dy).length));
+let i=s+1;
+while(i<=e-1){const A=B[i],Bb=B[i+1];let dir=0;
+if(dirs.includes(1)&&A.c>H&&Bb.h>A.h)dir=1;else if(dirs.includes(-1)&&A.c<L&&Bb.l<A.l)dir=-1;
+if(!dir){i++;continue}
+const ep=dir>0?Math.max(A.h,Bb.o):Math.min(A.l,Bb.o),sl=dir>0?Bb.l:Bb.h,risk=(ep-sl)*dir;
+if(!(risk>0)){i++;continue}
+const res=[0,0,0],done=[false,false,false];let rc=null,stop=-1;
+for(let j=i+2;j<=e;j++){const x=B[j],hit=dir>0?x.l<=sl:x.h>=sl;
+for(let q=0;q<3;q++){if(done[q])continue;const tp=dir>0?x.h>=ep+(q+1)*risk:x.l<=ep-(q+1)*risk;if(hit){res[q]=-1;done[q]=true}else if(tp){res[q]=q+1;done[q]=true}}
+if(hit&&rc===null){rc=-1;stop=j}if(done[0]&&done[1]&&done[2]&&rc!==null)break}
+const cR=(B[e].c-ep)*dir/risk;for(let q=0;q<3;q++)if(!done[q])res[q]=cR;if(rc===null)rc=cR;
+const pc=B.slice(0,i+1).map(x=>x.c),pt=B.slice(0,i+1).map(x=>x.t),tr=[maTrend(pc),maTrend(resample(pt,pc,60)),maTrend(resample(pt,pc,240)),dcache[dy]];
+const pv=(vol[tod(A.t)]||[]).filter(x=>x[0]<dy).slice(-20).map(x=>x[1]),rv=pv.length>=3?A.v/(pv.reduce((a,b)=>a+b,0)/pv.length):null;
+trades.push({sym,dir,d:new Date(A.t*1000+IST*1000).toISOString().slice(0,10),tm:new Date(Bb.t*1000+IST*1000).toISOString().slice(11,16),ep,sl,rk:risk/ep*100,tOk:tr.every(x=>x===dir),rv,rvOk:rv!=null&&rv>=2,r:[res[0],res[1],res[2],rc],cr:ep/risk/100});
+i=(stop>=0?stop:e)+1}});
+return trades}
+let ALL=[],FAIL=[];
+function stats(ts,q,cost){const rs=ts.map(t=>t.r[q]-cost*t.cr),n=rs.length;if(!n)return null;
+const gp=rs.filter(x=>x>0).reduce((a,b)=>a+b,0),gl=-rs.filter(x=>x<0).reduce((a,b)=>a+b,0),tot=rs.reduce((a,b)=>a+b,0);
+let eq=0,pk=0,dd=0,ls=0,ml=0;rs.forEach(x=>{eq+=x;pk=Math.max(pk,eq);dd=Math.max(dd,pk-eq);if(x<=0){ls++;ml=Math.max(ml,ls)}else ls=0});
+return{n,win:rs.filter(x=>x>0).length/n*100,avg:tot/n,tot,pf:gl?gp/gl:null,dd,ml}}
+const MODES=["Target 1R","Target 2R","Target 3R","No target (stop or day close)"];
+function row(l,s){return s?`<tr><td>${l}</td><td>${s.n}</td><td>${f(s.win,1)}%</td><td class="${cl(s.avg)}">${f(s.avg)}</td><td class="${cl(s.tot)}">${f(s.tot,1)}</td><td>${f(s.pf)}</td><td>${f(s.dd,1)}</td><td>${s.ml}</td></tr>`:`<tr><td>${l}</td><td colspan="7" class="mu">no trades</td></tr>`}
+const HD="<tr><th></th><th>Trades</th><th>Win %</th><th>Avg R</th><th>Total R</th><th>Profit factor</th><th>Max drawdown R</th><th>Longest losing run</th></tr>";
+function render(){
+const cost=+$("cost").value||0,ts=ALL.filter(t=>(!$("ft").checked||t.tOk)&&(!$("fr").checked||t.rvOk)).sort((a,b)=>a.d+a.tm<b.d+b.tm?-1:1);
+if(!ALL.length){$("out").innerHTML="";return}
+let h=`<h4>Results, ${ts.length} trades (${ALL.length} before filters)</h4><div class="wrap"><table>${HD}${MODES.map((m,q)=>row(m,stats(ts,q,cost))).join("")}</table></div>`;
+h+=`<h4>Long and short (target 2R)</h4><div class="wrap"><table>${HD}${row("Long",stats(ts.filter(t=>t.dir>0),1,cost))}${row("Short",stats(ts.filter(t=>t.dir<0),1,cost))}</table></div>`;
+const by={};ts.forEach(t=>(by[t.sym]=by[t.sym]||[]).push(t));
+const st=Object.keys(by).map(k=>[k,stats(by[k],1,cost)]).sort((a,b)=>b[1].tot-a[1].tot);
+h+=`<h4>By stock (target 2R)</h4><div class="wrap"><table>${HD}${st.map(x=>row(x[0],x[1])).join("")}</table></div>`;
+h+=`<h4>Latest trades (R at target 2R, after costs)</h4><div class="wrap"><table><tr><th>Date</th><th>Stock</th><th>Side</th><th>Time</th><th>Entry</th><th>Stop</th><th>Risk %</th><th>RVol</th><th>Trend ok</th><th>R</th></tr>${ts.slice(-60).reverse().map(t=>{const r=t.r[1]-cost*t.cr;return`<tr><td>${t.d}</td><td>${t.sym}</td><td class="${t.dir>0?"up":"dn"}">${t.dir>0?"LONG":"SHORT"}</td><td>${t.tm}</td><td>${f(t.ep)}</td><td>${f(t.sl)}</td><td>${f(t.rk)}</td><td>${f(t.rv,1)}</td><td>${t.tOk?"yes":"no"}</td><td class="${cl(r)}">${f(r)}</td></tr>`}).join("")}</table></div>`;
+if(FAIL.length)h+=`<p class="mu">No Yahoo data for: ${FAIL.join(", ")}</p>`;
+$("out").innerHTML=h+`<p class="mu">R = profit divided by the risk to the stop. Yahoo keeps only about 60 days of 15-minute candles (roughly 40 trading days), so treat this as a rough guide, not proof. The entry candle's own low or high is the stop, so exits are checked from the next candle on.</p>`}
+async function runAll(list){ALL=[];FAIL=[];let idx=0,done=0;const dirs=$("side").value=="both"?[1,-1]:[+$("side").value];
+async function w(){while(idx<list.length){const s=list[idx++];try{const[a,b]=await Promise.all([bars(s,"15m"),bars(s,"1d")]);ALL.push(...backtest(s,clean(a),clean(b),dirs))}catch(e){FAIL.push(s)}done++;$("st").textContent="Done "+done+" of "+list.length;if(done%3==0)render()}}
+await Promise.all([w(),w(),w(),w()]);$("st").textContent="Finished "+list.length+" stocks";render()}
+async function universe(n){$("st").textContent="Loading F&O list…";try{const j=await(await fetch(W+"/api/market")).json(),a=(j.stocks||[]).filter(s=>s.fno).sort((x,y)=>(y.vol||0)-(x.vol||0)).map(s=>s.sym);$("syms").value=(n?a.slice(0,n):a).join(", ");$("st").textContent=a.length?"List ready, tap Run backtest":"Could not load the list"}catch(e){$("st").textContent="Could not load the list"}}
+$("b30").onclick=()=>universe(30);$("ball").onclick=()=>universe(0);
+$("go").onclick=()=>{const l=[...new Set($("syms").value.toUpperCase().split(/[\s,;]+/).filter(Boolean))];if(!l.length){$("st").textContent="Add some stocks first";return}CFG={ma:$("tma").value,len:Math.min(200,Math.max(2,parseInt($("tln").value)||10)),px:$("tpx").checked?1:0};localStorage.setItem("tcfg",JSON.stringify(CFG));$("go").disabled=true;runAll(l).finally(()=>$("go").disabled=false)};
+$("tma").value=CFG.ma;$("tln").value=CFG.len;$("tpx").checked=!!CFG.px;
+$("ft").onchange=$("fr").onchange=$("cost").oninput=render;
+</script></body></html>

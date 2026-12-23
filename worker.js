@@ -198,19 +198,26 @@ function resample(ts, cl, mins) {
   });
   return out;
 }
-function maTrend(cl, win) {
+function cfgOf(url) { // trend settings chosen on the pages: moving average type, length, and the "price on the right side" rule
+  const g = (k) => url.searchParams.get(k);
+  return { type: g("ma") === "ema" ? "ema" : "sma", len: Math.min(200, Math.max(2, parseInt(g("len"), 10) || 10)), px: g("px") !== "0" };
+}
+function maTrend(cl, win, cfg) {
+  const { type, len, px: pxRule } = cfg || { type: "sma", len: 10, px: true };
   const c = (cl || []).filter((x) => x != null);
-  if (c.length < 30) return null;
-  const m = sma(c, 10).slice(9), seg = win ? m.slice(-win) : m;
+  if (c.length < len + 20) return null;
+  const m = (type === "ema" ? ema(c, len) : sma(c, len)).slice(len - 1), seg = win ? m.slice(-win) : m;
   if (seg.length < 8) return null;
   const { H, L } = swings(seg, seg, seg.map((_, i) => i), 2), h = H.slice(-2).map((x) => x[1]), l = L.slice(-2).map((x) => x[1]);
   let t;
   if (h.length === 2 && l.length === 2) t = h[1] > h[0] && l[1] > l[0] ? 1 : h[1] < h[0] && l[1] < l[0] ? -1 : 0;
-  else { const r = (seg[seg.length - 1] / seg[0] - 1) * 100, dead = win ? 0.5 : 0.05; t = r > dead ? 1 : r < -dead ? -1 : 0; } // no pullbacks on the SMA: judge by its slope
+  else { const r = (seg[seg.length - 1] / seg[0] - 1) * 100, dead = win ? 0.5 : 0.05; t = r > dead ? 1 : r < -dead ? -1 : 0; } // no pullbacks on the average: judge by its slope
+  if (!pxRule) return t;
   const px = c[c.length - 1], ma = seg[seg.length - 1];
-  return t === 1 && px > ma ? 1 : t === -1 && px < ma ? -1 : 0; // price must be above the SMA for up, below for down
+  return t === 1 && px > ma ? 1 : t === -1 && px < ma ? -1 : 0; // price must be above the average for up, below for down
 }
-async function yahoo(sym) {
+async function yahoo(sym, cfg) {
+  const mt = (c, x) => maTrend(c, x, cfg);
   const base = "https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + ".NS?";
   const get = async (q) => {
     try {
@@ -242,7 +249,7 @@ async function yahoo(sym) {
       };
       Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5) });
     }
-    out.t5 = maTrend(cl); out.t15 = maTrend(resample(ts, cl, 15)); out.t60 = maTrend(resample(ts, cl, 60)); out.t240 = maTrend(resample(ts, cl, 240));
+    out.t5 = mt(cl); out.t15 = mt(resample(ts, cl, 15)); out.t60 = mt(resample(ts, cl, 60)); out.t240 = mt(resample(ts, cl, 240));
     const tb = todayBars(c5);
     if (tb.length >= 3 && (tb[0].t + 19800) % 86400 === 33300 && tb[2].t + 300 <= Date.now() / 1000) { out.orbH = Math.max(...tb.slice(0, 3).map((x) => x.h)); out.orbL = Math.min(...tb.slice(0, 3).map((x) => x.l)); }
     const w5 = rvWin(c5, 300, [1, 3, 6, 12], 20);
@@ -251,11 +258,12 @@ async function yahoo(sym) {
       if (w5.r[1] == null) out.e5 = "no matching history (earlier sessions " + w5.nd + ", bar " + w5.bt + ")";
     } else out.e5 = "no completed 5-minute bar";
   } else if (c5) out.e5 = c5.err;
-  if (c1 && !c1.err) { const t1 = c1.timestamp || [], q1 = ((c1.indicators || {}).quote || [{}])[0], k1 = q1.close || []; out.t1 = maTrend(k1); out.t3 = maTrend(resample(t1, k1, 3)); const w1 = rvWin(c1, 60, [1, 3], 20); if (w1) { out.r1 = w1.r[1]; out.r3 = w1.r[3]; } }
+  if (c1 && !c1.err) { const t1 = c1.timestamp || [], q1 = ((c1.indicators || {}).quote || [{}])[0], k1 = q1.close || []; out.t1 = mt(k1); out.t3 = mt(resample(t1, k1, 3)); const w1 = rvWin(c1, 60, [1, 3], 20); if (w1) { out.r1 = w1.r[1]; out.r3 = w1.r[3]; } }
   return Object.keys(out).some((k) => k !== "e5") ? out : null;
 }
 
-async function yhist(sym) {
+async function yhist(sym, cfg) {
+  const mt = (c, x) => maTrend(c, x, cfg);
   try {
     const r = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + ".NS?interval=1d&range=2y", { headers: { "User-Agent": UA, "Accept": "application/json" } });
     if (!r.ok) return null;
@@ -275,7 +283,7 @@ async function yhist(sym) {
       return (lp / p[1] - 1) * 100;
     };
     const dc = pts.map((x) => x[1]);
-    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12), td: maTrend(dc), tm1: maTrend(dc, 21), tm3: maTrend(dc, 63), tm6: maTrend(dc, 126), tm12: maTrend(dc, 252) };
+    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12), td: mt(dc), tm1: mt(dc, 21), tm3: mt(dc, 63), tm6: mt(dc, 126), tm12: mt(dc, 252) };
   } catch (e) { return null; }
 }
 
@@ -437,26 +445,34 @@ function todayBars(c) {
   ts.forEach((t, i) => { if (day(t) === day(ts[ts.length - 1]) && q.close[i] != null && q.high[i] != null) out.push({ t, h: q.high[i], l: q.low[i], c: q.close[i] }); });
   return out;
 }
-function orbSignal(b, dir) {
-  if (b.length < 4 || (b[0].t + 19800) % 86400 !== 33300) return null;
-  const orb = b.slice(0, 3), H = Math.max(...orb.map((x) => x.h)), L = Math.min(...orb.map((x) => x.l));
+function orbSignal(b, dir, nOrb) {
+  if (b.length < nOrb + 2 || (b[0].t + 19800) % 86400 !== 33300) return null;
+  const orb = b.slice(0, nOrb), H = Math.max(...orb.map((x) => x.h)), L = Math.min(...orb.map((x) => x.l));
   let sig = null;
-  for (let i = 3; i < b.length - 1; i++) {
+  for (let i = nOrb; i < b.length - 1; i++) {
     const A = b[i], B = b[i + 1];
-    if (dir > 0 && A.c > H && B.h > A.h) sig = { entry: A.h, sl: B.l, t: B.t };
-    if (dir < 0 && A.c < L && B.l < A.l) sig = { entry: A.l, sl: B.h, t: B.t };
+    if (dir > 0 && A.c > H && B.h > A.h) sig = { entry: A.h, sl: B.l, t: B.t, a: A.t };
+    if (dir < 0 && A.c < L && B.l < A.l) sig = { entry: A.l, sl: B.h, t: B.t, a: A.t };
   }
   return { orbH: H, orbL: L, sig };
 }
-async function dow(sym) {
-  const [d, h, m] = await Promise.all([ychart(sym, "interval=1d&range=1y"), ychart(sym, "interval=60m&range=1mo"), ychart(sym, "interval=15m&range=10d")]);
+function rvAt(c, t) { // volume of the 15-minute candle starting at t vs the average of the same candle on up to 20 earlier days
+  const ts = c.timestamp || [], v = ((c.indicators || {}).quote || [{}])[0].volume || [], day = (x) => Math.floor((x + 19800) / 86400), tod = (x) => (x + 19800) % 86400;
+  let cur = null; const prev = [];
+  ts.forEach((x, i) => { if (v[i] == null) return; if (x === t) cur = v[i]; else if (tod(x) === tod(t) && day(x) < day(t)) prev.push([day(x), v[i]]); });
+  prev.sort((p, q) => q[0] - p[0]);
+  const a = prev.slice(0, 20).map((x) => x[1]);
+  return cur != null && a.length >= 3 ? cur / (a.reduce((s, x) => s + x, 0) / a.length) : null;
+}
+async function dow(sym, c15, cfg) {
+  const mt = (c, x) => maTrend(c, x, cfg);
+  const [d, h] = await Promise.all([ychart(sym, "interval=1d&range=1y"), ychart(sym, "interval=60m&range=1mo")]);
   const pack = (c) => {
     if (!c) return null;
-    const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], cl = (q.close || []).filter((x) => x != null), { H, L } = swings(q.high || [], q.low || [], ts, 3), tr = trendOf(H, L);
-    const e = cl.length >= 50 ? ema(cl, 50).pop() : null, last = cl[cl.length - 1];
-    return { t: maTrend(cl), H: H.slice(-8), L: L.slice(-8) };
+    const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], cl = (q.close || []).filter((x) => x != null), { H, L } = swings(q.high || [], q.low || [], ts, 3);
+    return { t: mt(cl), H: H.slice(-8), L: L.slice(-8) };
   };
-  return { d: pack(d), h: pack(h), m: pack(m) };
+  return { d: pack(d), h: pack(h), m: pack(c15) };
 }
 function targets(dir, entry, sl, dw) {
   const risk = Math.abs(entry - sl), lv = [];
@@ -467,14 +483,16 @@ function targets(dir, entry, sl, dw) {
   if (u.length) return { src: "Dow levels", t: u.slice(0, 3).map((x) => ({ p: x, rr: rr(x) })) };
   return { src: "Risk:reward", t: [1, 2, 3].map((r) => ({ p: entry + dir * risk * r, rr: r })) };
 }
-async function checkOne(sym, dir) {
-  const c5 = await ychart(sym, "interval=5m&range=55d");
-  if (!c5) return { err: "no Yahoo data" };
-  const w = rvWin(c5, 300, [1], 20), o = orbSignal(todayBars(c5), dir), r5 = w ? w.r[1] : null, out = { r5, rd: w ? w.rd : null, orbH: o && o.orbH, orbL: o && o.orbL, sig: o && o.sig };
-  if (o && o.sig && r5 != null && r5 >= 2) {
-    const dw = await dow(sym);
-    const q5 = ((c5.indicators || {}).quote || [{}])[0];
-    out.tf = { m15: dw.m && dw.m.t, h1: dw.h && dw.h.t, h4: maTrend(resample(c5.timestamp || [], q5.close || [], 240)), d1: dw.d && dw.d.t };
+async function checkOne(sym, dir, cfg) {
+  const mt = (c, x) => maTrend(c, x, cfg);
+  const c = await ychart(sym, "interval=15m&range=55d");
+  if (!c) return { err: "no Yahoo data" };
+  const ts = c.timestamp || [], cl = (((c.indicators || {}).quote || [{}])[0]).close || [];
+  const o = orbSignal(todayBars(c), dir, 1), w = rvWin(c, 900, [1], 20); // strategy runs on 15-minute candles; opening range = first 15-minute candle
+  const rv = o && o.sig ? rvAt(c, o.sig.a) : w ? w.r[1] : null, out = { rv, rd: w ? w.rd : null, orbH: o && o.orbH, orbL: o && o.orbL, sig: o && o.sig };
+  if (o && o.sig && rv != null && rv >= 2) {
+    const dw = await dow(sym, c, cfg);
+    out.tf = { m15: dw.m && dw.m.t, h1: dw.h && dw.h.t, h4: mt(resample(ts, cl, 240)), d1: dw.d && dw.d.t };
     out.trendOk = [dw.m, dw.h, dw.d].every((p) => p && p.t === dir) && out.tf.h4 === dir;
     out.tg = targets(dir, o.sig.entry, o.sig.sl, dw);
   }
@@ -547,7 +565,7 @@ export default {
       if (!syms.length) return new Response(JSON.stringify({ error: "symbols missing" }), { status: 400, headers: CORS });
       return serve(req, ctx, 45, async () => {
         const data = {};
-        await Promise.all(syms.map(async (s) => { data[s] = await yahoo(s); }));
+        await Promise.all(syms.map(async (s) => { data[s] = await yahoo(s, cfgOf(url)); }));
         if (!Object.values(data).some(Boolean)) throw new Error("Yahoo returned no data (blocked or market data unavailable)");
         return { ts: new Date().toISOString(), data };
       });
@@ -557,7 +575,7 @@ export default {
       if (!syms.length) return new Response(JSON.stringify({ error: "symbols missing" }), { status: 400, headers: CORS });
       return serve(req, ctx, 3600, async () => {
         const data = {};
-        await Promise.all(syms.map(async (x) => { data[x] = await yhist(x); }));
+        await Promise.all(syms.map(async (x) => { data[x] = await yhist(x, cfgOf(url)); }));
         if (!Object.values(data).some(Boolean)) throw new Error("Yahoo returned no history (blocked or unavailable)");
         return { ts: new Date().toISOString(), data };
       });
@@ -577,11 +595,21 @@ export default {
       if (!sym) return new Response(JSON.stringify({ error: "symbol missing" }), { status: 400, headers: CORS });
       return serve(req, ctx, 60, () => getLevels(sym));
     }
+    if (p === "/api/bars") {
+      const sym = (url.searchParams.get("symbol") || "").toUpperCase().replace(/[^A-Z0-9&_-]/g, ""), iv = url.searchParams.get("iv") === "1d" ? "1d" : "15m";
+      if (!sym) return new Response(JSON.stringify({ error: "symbol missing" }), { status: 400, headers: CORS });
+      return serve(req, ctx, 900, async () => {
+        const c = await ychart(sym, iv === "1d" ? "interval=1d&range=2y" : "interval=15m&range=60d");
+        if (!c) throw new Error("No Yahoo data for " + sym);
+        const q = ((c.indicators || {}).quote || [{}])[0];
+        return { sym, iv, t: c.timestamp || [], o: q.open || [], h: q.high || [], l: q.low || [], c: q.close || [], v: q.volume || [] };
+      });
+    }
     if (p === "/api/strategy") return serve(req, ctx, 20, () => buildStrategy([]));
     if (p === "/api/strategy/check") {
       const syms = (url.searchParams.get("symbols") || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 8), dir = url.searchParams.get("dir") === "-1" ? -1 : 1;
       if (!syms.length) return new Response(JSON.stringify({ error: "symbols missing" }), { status: 400, headers: CORS });
-      return serve(req, ctx, 45, async () => { const data = {}; await Promise.all(syms.map(async (x) => { data[x] = await checkOne(x, dir); })); return { ts: new Date().toISOString(), data }; });
+      return serve(req, ctx, 45, async () => { const data = {}; await Promise.all(syms.map(async (x) => { data[x] = await checkOne(x, dir, cfgOf(url)); })); return { ts: new Date().toISOString(), data }; });
     }
     if (p === "/api/all") return serve(req, ctx, 60, () => buildAll([]));
     return new Response(JSON.stringify({ ok: true, use: ["/api/market", "/api/index?name=NIFTY BANK", "/api/all"], debug: "/api/market?debug=1" }), { headers: CORS });
