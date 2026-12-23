@@ -42,7 +42,7 @@ tr.k td{font-weight:600}
 .news a:hover b{color:var(--ac)}
 </style></head><body>
 <header><a href="./" class="mu">&larr; Back to scanner</a><h1 id="h"></h1><div class="mu" id="sub"></div></header>
-<div class="tabs"><button data-t="tech" aria-pressed="true">Technical</button><button data-t="chart" aria-pressed="false">Chart</button><button data-t="scr" aria-pressed="false">Screener</button><button data-t="news" aria-pressed="false">News</button><a id="open" class="go" target="_blank" rel="noopener">Open full Screener &#8599;</a></div>
+<div class="tabs"><button data-t="tech" aria-pressed="true">Technical</button><a id="chartlink" target="_blank" rel="noopener">Chart &#8599;</a><button data-t="scr" aria-pressed="false">Screener</button><button data-t="news" aria-pressed="false">News</button><a id="open" class="go" target="_blank" rel="noopener">Open full Screener &#8599;</a></div>
 <div id="techw">
 <div class="panel" id="tech">Loading technical data&hellip;</div>
 <div class="panel" id="plan">
@@ -61,7 +61,6 @@ tr.k td{font-weight:600}
 </div>
 <div class="panel" id="scr" style="display:none">Loading Screener overview&hellip;</div>
 <div class="panel" id="news" style="display:none">Loading news&hellip;</div>
-<div class="panel" id="chart" style="display:none"></div>
 <div class="links" id="lk"></div>
 <script>
 var API="https://intraday-analysis.daksheshpatelin.workers.dev";
@@ -71,11 +70,8 @@ function $(i){return document.getElementById(i)}
 document.title=sym+" - Screener and news";$("h").textContent=sym||"No stock selected";
 var SCR="https://www.screener.in/company/"+E+"/";$("open").href=SCR;
 $("lk").innerHTML='<a class="btn" target="_blank" rel="noopener" href="https://www.nseindia.com/get-quotes/equity?symbol='+E+'">NSE announcements</a><a class="btn" target="_blank" rel="noopener" href="https://news.google.com/search?q='+encodeURIComponent(sym+" share")+'&hl=en-IN&gl=IN&ceid=IN:en">More news on Google</a>';
-document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-pressed",x==b)});$("techw").style.display=b.dataset.t=="tech"?"":"none";$("scr").style.display=b.dataset.t=="scr"?"":"none";$("news").style.display=b.dataset.t=="news"?"":"none";$("chart").style.display=b.dataset.t=="chart"?"":"none";if(b.dataset.t=="chart")loadChart()}});
-var CH=false;
-function loadChart(){if(CH)return;CH=true;var ts=sym.replace(/[&-]/g,"_"),dark=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches;
-$("chart").innerHTML='<div style="margin-bottom:8px"><a class="btn go" target="_blank" rel="noopener" href="https://in.tradingview.com/chart/?symbol=NSE%3A'+encodeURIComponent(ts)+'">Open in TradingView &#8599;</a> <span class="mu">NSE:'+esc(ts)+' &middot; 5 minute chart with 50 EMA. Change timeframe or add indicators inside the chart.</span></div><div id="tvc" style="height:560px"></div><p class="mu" style="margin:6px 0 0">If the chart stays blank or says the symbol is unavailable, use the Open in TradingView button.</p>';
-var sc=document.createElement("script");sc.src="https://s3.tradingview.com/tv.js";sc.onload=function(){try{new TradingView.widget({container_id:"tvc",width:"100%",height:560,symbol:"NSE:"+ts,interval:"5",timezone:"Asia/Kolkata",theme:dark?"dark":"light",style:"1",locale:"in",toolbar_bg:dark?"#161c24":"#ffffff",enable_publishing:false,allow_symbol_change:true,hide_side_toolbar:false,studies:["MAExp@tv-basicstudies"],studies_overrides:{"moving average exponential.length":50}})}catch(e){$("tvc").textContent="Chart could not load: "+e.message}};sc.onerror=function(){$("tvc").textContent="TradingView could not be loaded. Use the Open in TradingView button."};document.head.appendChild(sc)}
+document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-pressed",x==b)});$("techw").style.display=b.dataset.t=="tech"?"":"none";$("scr").style.display=b.dataset.t=="scr"?"":"none";$("news").style.display=b.dataset.t=="news"?"":"none"}});
+$("chartlink").href="https://in.tradingview.com/chart/?symbol=NSE%3A"+encodeURIComponent(sym.replace(/[&-]/g,"_"));
 function list(c,t,a){return a&&a.length?'<div class="'+c+'"><h2>'+t+'</h2><ul>'+a.map(function(x){return"<li>"+esc(x)+"</li>"}).join("")+"</ul></div>":""}
 var KEY=/^(Sales|Net Profit|OPM|EPS)/;
 function qtable(q){if(!q||!q.rows.length)return"";return'<h2>Quarterly results <span class="mu">(Rs. crore, latest 6 quarters)</span></h2><div class="tw"><table><thead><tr>'+q.heads.map(function(x){return"<th>"+esc(x)+"</th>"}).join("")+"</tr></thead><tbody>"+q.rows.map(function(r){return'<tr class="'+(KEY.test(r[0])?"k":"")+'">'+r.map(function(x){return"<td>"+esc(x)+"</td>"}).join("")+"</tr>"}).join("")+"</tbody></table></div>"}
