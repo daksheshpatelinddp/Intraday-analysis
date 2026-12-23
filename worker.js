@@ -187,7 +187,8 @@ function rvWin(c, step, ws, nPrev) {
   return { r, r4: v4 != null && a4 > 0 ? v4 / a4 : null, rd: vd != null && ad > 0 ? vd / ad : null, nd: prev.length, bt: String(Math.floor(last / 3600)).padStart(2, "0") + ":" + String(Math.floor((last % 3600) / 60)).padStart(2, "0"), rb: today * 86400 + last - IST + step };
 }
 
-// ===== EMA-50 Dow trend: higher highs + higher lows of the 50 EMA line (not candles) =====
+// ===== Trend = Dow swings (higher highs + higher lows, or lower highs + lower lows) of the 10 SMA line, and price on the right side of it =====
+const sma = (a, n) => a.map((_, i) => (i < n - 1 ? null : a.slice(i - n + 1, i + 1).reduce((t, v) => t + v, 0) / n));
 function resample(ts, cl, mins) {
   const out = []; let key = null;
   ts.forEach((t, i) => {
@@ -197,15 +198,17 @@ function resample(ts, cl, mins) {
   });
   return out;
 }
-function emaTrend(cl, win) {
+function maTrend(cl, win) {
   const c = (cl || []).filter((x) => x != null);
-  if (c.length < 60) return null;
-  const e = ema(c, 50).slice(49), seg = win ? e.slice(-win) : e;
+  if (c.length < 30) return null;
+  const m = sma(c, 10).slice(9), seg = win ? m.slice(-win) : m;
   if (seg.length < 8) return null;
   const { H, L } = swings(seg, seg, seg.map((_, i) => i), 2), h = H.slice(-2).map((x) => x[1]), l = L.slice(-2).map((x) => x[1]);
-  if (h.length === 2 && l.length === 2) return h[1] > h[0] && l[1] > l[0] ? 1 : h[1] < h[0] && l[1] < l[0] ? -1 : 0;
-  const r = (seg[seg.length - 1] / seg[0] - 1) * 100, dead = win ? 0.5 : 0.05; // no pullbacks on the EMA: judge by its slope
-  return r > dead ? 1 : r < -dead ? -1 : 0;
+  let t;
+  if (h.length === 2 && l.length === 2) t = h[1] > h[0] && l[1] > l[0] ? 1 : h[1] < h[0] && l[1] < l[0] ? -1 : 0;
+  else { const r = (seg[seg.length - 1] / seg[0] - 1) * 100, dead = win ? 0.5 : 0.05; t = r > dead ? 1 : r < -dead ? -1 : 0; } // no pullbacks on the SMA: judge by its slope
+  const px = c[c.length - 1], ma = seg[seg.length - 1];
+  return t === 1 && px > ma ? 1 : t === -1 && px < ma ? -1 : 0; // price must be above the SMA for up, below for down
 }
 async function yahoo(sym) {
   const base = "https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + ".NS?";
@@ -239,7 +242,7 @@ async function yahoo(sym) {
       };
       Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5) });
     }
-    out.t5 = emaTrend(cl); out.t15 = emaTrend(resample(ts, cl, 15)); out.t60 = emaTrend(resample(ts, cl, 60)); out.t240 = emaTrend(resample(ts, cl, 240));
+    out.t5 = maTrend(cl); out.t15 = maTrend(resample(ts, cl, 15)); out.t60 = maTrend(resample(ts, cl, 60)); out.t240 = maTrend(resample(ts, cl, 240));
     const tb = todayBars(c5);
     if (tb.length >= 3 && (tb[0].t + 19800) % 86400 === 33300 && tb[2].t + 300 <= Date.now() / 1000) { out.orbH = Math.max(...tb.slice(0, 3).map((x) => x.h)); out.orbL = Math.min(...tb.slice(0, 3).map((x) => x.l)); }
     const w5 = rvWin(c5, 300, [1, 3, 6, 12], 20);
@@ -248,7 +251,7 @@ async function yahoo(sym) {
       if (w5.r[1] == null) out.e5 = "no matching history (earlier sessions " + w5.nd + ", bar " + w5.bt + ")";
     } else out.e5 = "no completed 5-minute bar";
   } else if (c5) out.e5 = c5.err;
-  if (c1 && !c1.err) { const t1 = c1.timestamp || [], q1 = ((c1.indicators || {}).quote || [{}])[0], k1 = q1.close || []; out.t1 = emaTrend(k1); out.t3 = emaTrend(resample(t1, k1, 3)); const w1 = rvWin(c1, 60, [1, 3], 20); if (w1) { out.r1 = w1.r[1]; out.r3 = w1.r[3]; } }
+  if (c1 && !c1.err) { const t1 = c1.timestamp || [], q1 = ((c1.indicators || {}).quote || [{}])[0], k1 = q1.close || []; out.t1 = maTrend(k1); out.t3 = maTrend(resample(t1, k1, 3)); const w1 = rvWin(c1, 60, [1, 3], 20); if (w1) { out.r1 = w1.r[1]; out.r3 = w1.r[3]; } }
   return Object.keys(out).some((k) => k !== "e5") ? out : null;
 }
 
@@ -272,7 +275,7 @@ async function yhist(sym) {
       return (lp / p[1] - 1) * 100;
     };
     const dc = pts.map((x) => x[1]);
-    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12), td: emaTrend(dc), tm1: emaTrend(dc, 21), tm3: emaTrend(dc, 63), tm6: emaTrend(dc, 126), tm12: emaTrend(dc, 252) };
+    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12), td: maTrend(dc), tm1: maTrend(dc, 21), tm3: maTrend(dc, 63), tm6: maTrend(dc, 126), tm12: maTrend(dc, 252) };
   } catch (e) { return null; }
 }
 
@@ -451,7 +454,7 @@ async function dow(sym) {
     if (!c) return null;
     const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], cl = (q.close || []).filter((x) => x != null), { H, L } = swings(q.high || [], q.low || [], ts, 3), tr = trendOf(H, L);
     const e = cl.length >= 50 ? ema(cl, 50).pop() : null, last = cl[cl.length - 1];
-    return { t: emaTrend(cl), H: H.slice(-8), L: L.slice(-8) };
+    return { t: maTrend(cl), H: H.slice(-8), L: L.slice(-8) };
   };
   return { d: pack(d), h: pack(h), m: pack(m) };
 }
@@ -471,7 +474,7 @@ async function checkOne(sym, dir) {
   if (o && o.sig && r5 != null && r5 >= 2) {
     const dw = await dow(sym);
     const q5 = ((c5.indicators || {}).quote || [{}])[0];
-    out.tf = { m15: dw.m && dw.m.t, h1: dw.h && dw.h.t, h4: emaTrend(resample(c5.timestamp || [], q5.close || [], 240)), d1: dw.d && dw.d.t };
+    out.tf = { m15: dw.m && dw.m.t, h1: dw.h && dw.h.t, h4: maTrend(resample(c5.timestamp || [], q5.close || [], 240)), d1: dw.d && dw.d.t };
     out.trendOk = [dw.m, dw.h, dw.d].every((p) => p && p.t === dir) && out.tf.h4 === dir;
     out.tg = targets(dir, o.sig.entry, o.sig.sl, dw);
   }
