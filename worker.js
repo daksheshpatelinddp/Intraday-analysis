@@ -513,17 +513,27 @@ export default {
         const [st, oi] = await Promise.all([getStatic(log), nse("/api/live-analysis-oi-spurts-underlyings", ck, log, "OI")]);
         const j = await nse(MW + encodeURIComponent(name), ck, log, name);
         let stocks = mapRows(findRows(j), st, oiMap(oi), {});
-        if (!stocks.length) {
-          const slug = name.toLowerCase().replace(/^nifty\s*/, "").replace(/[^a-z0-9]/g, "");
+        let isym = "";
+        if (!stocks.length) { // NSE sometimes wants its short symbol (e.g. NIFTY PVT BANK) instead of the display name
           try {
-            const r = await fetch("https://nsearchives.nseindia.com/content/indices/ind_nifty" + slug + "list.csv", { headers: { "User-Agent": UA, "Accept": "*/*" } });
-            log.push({ name: "Constituent file", status: r.status });
-            if (r.ok) {
+            const row = findRows(await nse("/api/allIndices", ck, log, "Index names")).find((x) => String(x.index || "").toUpperCase() === name.toUpperCase());
+            isym = row ? String(row.indexSymbol || "") : "";
+            if (isym && isym.toUpperCase() !== name.toUpperCase()) stocks = mapRows(findRows(await nse(MW + encodeURIComponent(isym), ck, log, isym)), st, oiMap(oi), {});
+          } catch (e) { log.push({ name: "Short symbol", status: "error", head: String(e.message || e) }); }
+        }
+        if (!stocks.length) { // last resort: NSE constituent file, trying the name patterns NSE uses
+          const sl = (s) => String(s).toLowerCase().replace(/^nifty\s*/, "").replace(/[^a-z0-9]/g, ""), n0 = sl(name);
+          const cand = [...new Set([n0, n0.replace(/(index|sector)$/, ""), n0.replace(/^india/, ""), n0.replace(/^india/, "").replace(/(index|sector)$/, ""), isym ? sl(isym) : "", n0.replace("private", "pvt"), n0.replace("infrastructure", "infra"), n0.replace("services", "serv")].filter(Boolean))].slice(0, 8);
+          for (const slug of cand) {
+            try {
+              const r = await fetch("https://nsearchives.nseindia.com/content/indices/ind_nifty" + slug + "list.csv", { headers: { "User-Agent": UA, "Accept": "*/*" } });
+              log.push({ name: "Constituent file " + slug, status: r.status });
+              if (!r.ok) continue;
               const C = csv(await r.text()), hs = C.length ? C[0].findIndex((x) => /^symbol/i.test(x)) : -1;
               const want = new Set(hs >= 0 ? C.slice(1).map((x) => x[hs]).filter(Boolean) : []);
-              if (want.size) stocks = (await getLive(ck, log)).stocks.filter((x) => want.has(x.sym));
-            }
-          } catch (e) { log.push({ name: "Constituent file", status: "error", head: String(e.message || e) }); }
+              if (want.size) { stocks = (await getLive(ck, log)).stocks.filter((x) => want.has(x.sym)); if (stocks.length) break; }
+            } catch (e) { log.push({ name: "Constituent file " + slug, status: "error", head: String(e.message || e) }); }
+          }
         }
         if (!stocks.length) throw new Error("No stocks found for " + name + " (" + log.map((l) => l.name + " " + l.status).join(", ") + ")");
         return { ts: new Date().toISOString(), name, stocks };
