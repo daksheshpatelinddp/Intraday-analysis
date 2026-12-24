@@ -17,11 +17,10 @@ th:first-child,td:first-child{text-align:left}.tag{padding:2px 7px;border-radius
 <div id="st" class="mu"></div>
 <div class="wrap"><table id="tb"></table></div>
 <p class="mu" style="font-size:12px">Rules: sector sentiment (10 or more of 19 sectors on one side, vs open) is shown for information only and does not filter the scan: long and short setups are always both scanned. Stock must agree on prev-close and open, trend aligned on 15m, 1H, 4H and 1D (Dow candle trend with SMA direction, see Trend settings), 15m RVol 2x or more on the breakout candle, then a 15-minute candle closes beyond the opening range (the first 15-minute candle) and the next candle breaks its high/low. Stop-loss is the entry candle's low/high. Alerts for you to act on, not trading advice.</p>
+<script>
 function tcfg(){try{var c=JSON.parse(localStorage.getItem("tcfg2")||"{}"),l=parseInt(c.len);return{len:isFinite(l)?Math.min(200,Math.max(0,l)):20,k:Math.min(20,Math.max(1,parseInt(c.k)||3)),mode:c.mode=="and"?"and":"or",win:c.win==10?10:20}}catch(e){return{len:20,k:3,mode:"or",win:20}}}
 function tq(){var c=tcfg();return"&len="+c.len+"&k="+c.k+"&mode="+c.mode+"&win="+c.win}
 function tsave(o){var c=tcfg();for(var x in o)c[x]=o[x];try{localStorage.setItem("tcfg2",JSON.stringify(c))}catch(e){}}
-</script>
-<script>
 const f=(v,d=2)=>v==null?"–":v.toFixed(d),cl=v=>v>0?"up":v<0?"dn":"";
 const ist=t=>new Date(t*1000+19800000).toISOString().slice(11,16);
 const arrow=v=>v==null?"–":v>0?'<span class="up">▲</span>':v<0?'<span class="dn">▼</span>':"●";
