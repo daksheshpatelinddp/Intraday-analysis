@@ -148,7 +148,7 @@ catch(e){var b=document.getElementById("spb");if(tok==SPTOK&&b)b.textContent="Co
 function closeSecPanel(){document.getElementById("sp").style.display="none";document.body.style.overflow=""}
 document.getElementById("sp").addEventListener("click",function(e){if(e.target.closest("#spx")){closeSecPanel();return}if(e.target.closest("a"))return;var tr=e.target.closest("tr[data-s]");if(tr){closeSecPanel();goSym(tr.getAttribute("data-s"))}});
 /* ===== Dow trend tab: your manual candle method, last 10 and 20 candles, 3m to 1 week ===== */
-var DWN=0,DWAS=null,DWR={},DWF=false,DWFLIP=false,DWBUSY=false,DWTF=["3m","5m","15m","1H","4H","1D","1W"];
+var DWMODE="and",DWN=0,DWAS=null,DWR={},DWF=false,DWFLIP=false,DWBUSY=false,DWTF=["3m","5m","15m","1H","4H","1D","1W"];
 function dwTrend(cs){
 var P=[],i,c,a,skip;
 for(i=0;i<cs.length;i++){c=cs[i];skip=false;
@@ -171,11 +171,18 @@ var ups=0;for(i=1;i<P.length;i++)if(P[i].h>P[i-1].h)ups++;
 if(ups==P.length-1)return{t:1,why:"straight up, no pullback",n:P.length};
 if(ups==0)return{t:-1,why:"straight down, no bounce",n:P.length};
 return{t:0,why:"too few swings",n:P.length}}
-function dwTrendMA(cs,px,sm,n){var r=dwTrend(cs);if(!(n>0)||r.t==0)return r;
+function dwTrendMA(cs,px,sm,n,mode){var r=dwTrend(cs);if(!(n>0))return r;
+var rel=sm==null?"":" last close "+px.toFixed(2)+" is "+(px>sm?"above":px<sm?"below":"on")+" SMA "+n+" ("+sm.toFixed(2)+")";
+if(mode=="or"){if(sm==null)return{t:r.t,why:r.why+", not enough candles for SMA "+n,n:r.n};
+var up=r.t>0||px>sm,dn=r.t<0||px<sm;
+if(up&&!dn)return{t:1,why:r.why+";"+rel+" (either rule is enough)",n:r.n};
+if(dn&&!up)return{t:-1,why:r.why+";"+rel+" (either rule is enough)",n:r.n};
+return{t:0,why:r.why+";"+rel+" (the two rules disagree)",n:r.n}}
+if(r.t==0)return r;
 if(sm==null)return{t:0,why:r.why+", but there are not enough candles for SMA "+n,n:r.n};
-if(r.t>0&&px>sm)return{t:1,why:r.why+" and last close "+px.toFixed(2)+" is above SMA "+n+" ("+sm.toFixed(2)+")",n:r.n};
-if(r.t<0&&px<sm)return{t:-1,why:r.why+" and last close "+px.toFixed(2)+" is below SMA "+n+" ("+sm.toFixed(2)+")",n:r.n};
-return{t:0,why:r.why+", but last close "+px.toFixed(2)+" is "+(r.t>0?"not above":"not below")+" SMA "+n+" ("+sm.toFixed(2)+")",n:r.n}}
+if(r.t>0&&px>sm)return{t:1,why:r.why+" and"+rel,n:r.n};
+if(r.t<0&&px<sm)return{t:-1,why:r.why+" and"+rel,n:r.n};
+return{t:0,why:r.why+", but"+rel+" (needs to be "+(r.t>0?"above":"below")+")",n:r.n}}
 function dwAgg(B,mins){var out=[],key=null,IST=19800;
 B.forEach(function(b){var s=b.t+IST,dy=Math.floor(s/86400),bk=Math.floor(((s%86400)-33300)/(mins*60)),k=dy*1000+bk;
 if(k===key){var o=out[out.length-1];o.h=Math.max(o.h,b.h);o.l=Math.min(o.l,b.l);o.c=b.c}
@@ -186,11 +193,11 @@ if(k===key){var o=out[out.length-1];o.h=Math.max(o.h,b.h);o.l=Math.min(o.l,b.l);
 else{out.push({h:b.h,l:b.l,c:b.c,e:(k*7-3+4)*86400-IST+55800});key=k}});return out}
 function dwClean(j){var a=[],i;for(i=0;i<j.t.length;i++){if(j.c[i]==null||j.h[i]==null||j.l[i]==null)continue;a.push({t:j.t[i],h:j.h[i],l:j.l[i],c:j.c[i]})}return a}
 async function dwBars(sym,iv){var r=await fetch(base("/api/bars")+"?symbol="+encodeURIComponent(sym)+"&iv="+iv),j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return dwClean(j)}
-async function dwOne(sym,asOf,smaN){
+async function dwOne(sym,asOf,smaN,mode){
 var res=await Promise.all([dwBars(sym,"1m"),dwBars(sym,"5m"),dwBars(sym,"1d")]),IST=19800,now=Date.now()/1000;
 var d1=res[2].map(function(b){return{h:b.h,l:b.l,c:b.c,e:Math.floor((b.t+IST)/86400)*86400-IST+55800}});
 var tf={"3m":dwAgg(res[0],3),"5m":dwAgg(res[1],5),"15m":dwAgg(res[1],15),"1H":dwAgg(res[1],60),"4H":dwAgg(res[1],240),"1D":d1,"1W":dwWeek(res[2])},out={};
-var lim=asOf||now;DWTF.forEach(function(k){var c=tf[k];if(asOf||!DWF)c=c.filter(function(x){return x.e<=lim});var cl=c.map(function(x){return x.c}),px=cl[cl.length-1],sm=smaN>0&&cl.length>=smaN?cl.slice(-smaN).reduce(function(a,b){return a+b},0)/smaN:null;out[k]=[dwTrendMA(c.slice(-10),px,sm,smaN),dwTrendMA(c.slice(-20),px,sm,smaN)]});
+var lim=asOf||now;DWTF.forEach(function(k){var c=tf[k];if(asOf||!DWF)c=c.filter(function(x){return x.e<=lim});var cl=c.map(function(x){return x.c}),px=cl[cl.length-1],sm=smaN>0&&cl.length>=smaN?cl.slice(-smaN).reduce(function(a,b){return a+b},0)/smaN:null;out[k]=[dwTrendMA(c.slice(-10),px,sm,smaN,mode),dwTrendMA(c.slice(-20),px,sm,smaN,mode)]});
 return out}
 function dwAsOf(){var d=document.getElementById("dwd").value,t=document.getElementById("dwt").value;if(!d&&!t)return null;d=d||new Date(Date.now()+19800000).toISOString().slice(0,10);t=t||"15:30";var e=new Date(d+"T"+t+":00+05:30").getTime()/1000;return isFinite(e)?{e:e,lbl:"As of "+d+" "+t+" IST: only candles finished by that time are used (1-minute data goes back about 5 sessions, 5-minute data about 60 days)."}:null}
 var DWNAME={};
@@ -198,22 +205,22 @@ function dwSym(raw){var s=raw.toUpperCase().replace(/\s+/g,""),b=s.replace(/(\d{
 function dwTokens(v){var out=[];v.toUpperCase().split(/[,;\n]+/).forEach(function(t){t=t.trim();if(!t)return;if(/FUT|-I|[12]!/.test(t))out.push(t);else t.split(/\s+/).forEach(function(x){if(x)out.push(x)})});return Array.from(new Set(out.map(dwSym))).filter(Boolean)}
 function dwCell(r){if(!r)return'<td>–</td>';var s=r.t>0?'<td class="up">▲':r.t<0?'<td class="dn">▼':'<td>●';return s.replace('<td','<td title="'+r.why+' ('+r.n+' candles used)"')+'</td>'}
 function dwDraw(){
-var DWLBL=(DWAS?DWAS.lbl+" ":"")+(DWN>0?"SMA rule: last close must be above SMA "+DWN+" for up and below it for down, on the same timeframe.":"No SMA rule (length 0).");var rows=Object.keys(DWR).map(function(s){var o=DWR[s],sc=0;DWTF.forEach(function(k){sc+=o[k][0].t+o[k][1].t});return{s:s,o:o,sc:sc}});
+var DWLBL=(DWAS?DWAS.lbl+" ":"")+(DWN>0?(DWMODE=="or"?"SMA rule (either): up if the candle structure is up OR the last close is above SMA "+DWN+"; down if the structure is down OR the last close is below it; if the two disagree the cell shows a dot.":"SMA rule (both): up needs the candle structure up AND the last close above SMA "+DWN+"; down needs the structure down AND the last close below it; otherwise a dot."):"No SMA rule (length 0).");var rows=Object.keys(DWR).map(function(s){var o=DWR[s],sc=0;DWTF.forEach(function(k){sc+=o[k][0].t+o[k][1].t});return{s:s,o:o,sc:sc}});
 rows.sort(function(a,b){return DWFLIP?a.sc-b.sc:b.sc-a.sc});
 var h=(DWLBL?'<div class="note" style="margin:6px 0">'+DWLBL+'</div>':'')+'<div style="overflow-x:auto"><table class="dwt"><tr><th rowspan="2">Stock</th><th rowspan="2">Score</th>'+DWTF.map(function(k){return'<th colspan="2">'+k+'</th>'}).join("")+'</tr><tr>'+DWTF.map(function(){return'<th>10</th><th>20</th>'}).join("")+'</tr>';
 h+=rows.map(function(r){return'<tr><td>'+(r.s[0]=="^"?'<b>'+(DWNAME[r.s]||r.s)+'</b>':'<a href="stock.html?sym='+encodeURIComponent(r.s)+'" target="_blank"><b>'+(DWNAME[r.s]||r.s)+'</b></a>')+'</td><td class="'+(r.sc>0?"up":r.sc<0?"dn":"")+'">'+(r.sc>0?"+":"")+r.sc+'</td>'+DWTF.map(function(k){return dwCell(r.o[k][0])+dwCell(r.o[k][1])}).join("")+'</tr>'}).join("")+'</table></div>';
 document.getElementById("dwo").innerHTML=h}
 async function dwRun(list){
-if(DWBUSY)return;DWBUSY=true;DWR={};DWAS=dwAsOf();DWN=Math.max(0,Math.min(200,parseInt(document.getElementById("dwsma").value)||0));try{localStorage.setItem("dwsma",DWN)}catch(e){}var idx=0,done=0,fails=[],st=document.getElementById("dwst");
-async function w(){while(idx<list.length){var s=list[idx++];try{DWR[s]=await dwOne(s,DWAS?DWAS.e:null,DWN)}catch(e){fails.push(s)}done++;st.textContent="Done "+done+" of "+list.length;if(done%3==0)dwDraw()}}
+if(DWBUSY)return;DWBUSY=true;DWR={};DWAS=dwAsOf();DWN=Math.max(0,Math.min(200,parseInt(document.getElementById("dwsma").value)||0));DWMODE=document.getElementById("dwmode").value=="or"?"or":"and";try{localStorage.setItem("dwsma",DWN);localStorage.setItem("dwmode",DWMODE)}catch(e){}var idx=0,done=0,fails=[],st=document.getElementById("dwst");
+async function w(){while(idx<list.length){var s=list[idx++];try{DWR[s]=await dwOne(s,DWAS?DWAS.e:null,DWN,DWMODE)}catch(e){fails.push(s)}done++;st.textContent="Done "+done+" of "+list.length;if(done%3==0)dwDraw()}}
 await Promise.all([w(),w(),w(),w()]);dwDraw();st.textContent="Finished "+list.length+" stocks"+(fails.length?" – no data for: "+fails.join(", "):"");DWBUSY=false}
 function dwList(n){var a=(ALL.length?ALL:D).filter(function(s){return s.fno}).sort(function(x,y){return(y.vol||0)-(x.vol||0)}).map(function(s){return s.sym});document.getElementById("dws").value=(n?a.slice(0,n):a).join(", ")}
 function renderDow(){var el=document.getElementById("dw");if(el.getAttribute("data-b"))return;el.setAttribute("data-b","1");
 el.innerHTML='<div class="note" style="margin:6px 0"><b>Dow trend, last 10 and last 20 candles</b> (3m to 1 week). Your drawing method: start at the low of the first candle. If the next candle is an <b>inside bar</b>, ignore it and keep the first. If it <b>engulfs</b> the previous one, use the last candle and drop the first. Otherwise join to its <b>high</b> if it makes a higher high, or to its <b>low</b> if it makes a lower low. ▲ = higher highs and higher lows, ▼ = lower highs and lower lows, ● = anything else. Score = ups minus downs across all 14 cells. Tap a cell to see its reason. The SMA rule below is separate from the Trend settings panel.</div>'+
 '<div class="note" style="margin:8px 0 2px"><b>Stocks</b>: any NSE cash stock, stock future or index. Type the stock name (RELIANCE), a futures name (RELIANCE26DECFUT or RELIANCE-I) or an index (NIFTY, BANKNIFTY, SENSEX, FINNIFTY), separated by commas. A future uses the price history of the same stock, because Yahoo has no NSE stock futures data.</div><textarea id="dws" rows="2" style="width:100%;box-sizing:border-box" placeholder="RELIANCE, TCS, BANKNIFTY"></textarea><div class="bar"><button id="dw30">Fill with top 30 F&amp;O by volume</button> <button id="dwall">Fill with all F&amp;O</button></div>'+
-'<div class="bar"><label class="note">As of date <input type="date" id="dwd"></label> <label class="note">time (IST) <input type="time" id="dwt"></label> <button id="dwnow">Use now</button> <span class="note">Leave empty for live. With a date and time, only candles that finished by then are used.</span></div>\n<div class="bar"><label class="note">SMA length <input type="number" id="dwsma" min="0" max="200" style="width:64px"></label> <span class="note">Last close must be above this SMA for ▲ and below it for ▼, on the same timeframe. 0 = no SMA rule.</span></div>\n<div class="bar"><label class="note"><input type="checkbox" id="dwf"> include the candle still forming (live only)</label> <button id="dwflip">Weakest first</button> <button id="dwgo">Show Dow trend</button> <span class="note" id="dwst"></span></div><div id="dwo"></div>';
+'<div class="bar"><label class="note">As of date <input type="date" id="dwd"></label> <label class="note">time (IST) <input type="time" id="dwt"></label> <button id="dwnow">Use now</button> <span class="note">Leave empty for live. With a date and time, only candles that finished by then are used.</span></div>\n<div class="bar"><label class="note">SMA length <input type="number" id="dwsma" min="0" max="200" style="width:64px"></label> <label class="note">Combine with candle structure <select id="dwmode"><option value="and">AND (both must agree)</option><option value="or">OR (either one)</option></select></label> <span class="note">SMA is on the same timeframe. 0 = no SMA rule.</span></div>\n<div class="bar"><label class="note"><input type="checkbox" id="dwf"> include the candle still forming (live only)</label> <button id="dwflip">Weakest first</button> <button id="dwgo">Show Dow trend</button> <span class="note" id="dwst"></span></div><div id="dwo"></div>';
 document.getElementById("dw30").onclick=function(){dwList(30)};document.getElementById("dwall").onclick=function(){dwList(0)};
-var sv=null;try{sv=localStorage.getItem("dwsma")}catch(e){}document.getElementById("dwsma").value=sv!==null?sv:20;
+var sv=null;try{sv=localStorage.getItem("dwsma")}catch(e){}document.getElementById("dwsma").value=sv!==null?sv:20;var sm2=null;try{sm2=localStorage.getItem("dwmode")}catch(e){}document.getElementById("dwmode").value=sm2=="or"?"or":"and";
 document.getElementById("dwnow").onclick=function(){document.getElementById("dwd").value="";document.getElementById("dwt").value=""};
 document.getElementById("dwf").onchange=function(){DWF=this.checked};
 document.getElementById("dwflip").onclick=function(){DWFLIP=!DWFLIP;this.textContent=DWFLIP?"Strongest first":"Weakest first";dwDraw()};
