@@ -198,9 +198,56 @@ function resample(ts, cl, mins) {
   });
   return out;
 }
-function cfgOf(url) { // trend settings chosen on the pages: moving average type, length, and the "price on the right side" rule
-  const g = (k) => url.searchParams.get(k);
-  return { type: g("ma") === "ema" ? "ema" : "sma", len: Math.min(200, Math.max(2, parseInt(g("len"), 10) || 10)), px: g("px") !== "0" };
+function cfgOf(url) { // trend settings from the pages: SMA length (0 = off), direction look-back, OR/AND, candles used for the Dow structure
+  const g = (k) => url.searchParams.get(k), num = (k, d, lo, hi) => { const v = parseInt(g(k), 10); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  return { len: num("len", 20, 0, 200), k: num("k", 3, 1, 20), mode: g("mode") === "and" ? "and" : "or", win: g("win") === "10" ? 10 : 20 };
+}
+// Dow structure drawn on candles: inside bars are ignored, an engulfing candle replaces the previous one, then the polyline of lows/highs is read for HH+HL or LH+LL.
+function dwTrend(cs) {
+  const P = [];
+  for (const c of cs) {
+    let skip = false;
+    while (P.length) {
+      const a = P[P.length - 1];
+      if (c.h <= a.h && c.l >= a.l) { skip = true; break; }
+      if (c.h > a.h && c.l < a.l) { P.pop(); continue; }
+      break;
+    }
+    if (!skip) P.push(c);
+  }
+  if (P.length < 2) return 0;
+  const pts = [{ k: "L", v: P[0].l }];
+  for (let i = 1; i < P.length; i++) pts.push(P[i].h > P[i - 1].h ? { k: "H", v: P[i].h } : { k: "L", v: P[i].l });
+  const H = [], L = [];
+  pts.forEach((p, i) => { const nx = pts[i + 1]; if (p.k === "H" && (!nx || nx.k === "L")) H.push(p.v); if (p.k === "L" && (!nx || nx.k === "H")) L.push(p.v); });
+  const h = H.slice(-2), l = L.slice(-2);
+  if (h.length === 2 && l.length === 2) return h[1] > h[0] && l[1] > l[0] ? 1 : h[1] < h[0] && l[1] < l[0] ? -1 : 0;
+  let ups = 0; for (let i = 1; i < P.length; i++) if (P[i].h > P[i - 1].h) ups++;
+  return ups === P.length - 1 ? 1 : ups === 0 ? -1 : 0;
+}
+// cs = FINISHED candles {h,l,c}, oldest first. Structure from the last `win` candles; SMA direction from all candles.
+function candleTrend(cs, cfg, win) {
+  if (!cs || cs.length < 3) return null;
+  const st = dwTrend(cs.slice(-(win || cfg.win))), n = cfg.len, k = cfg.k;
+  if (!(n > 0)) return st;
+  const cl = cs.map((x) => x.c), av = (a) => a.reduce((p, q) => p + q, 0) / a.length, have = cl.length >= n + k;
+  const sm = have ? av(cl.slice(-n)) : null, sp = have ? av(cl.slice(cl.length - n - k, cl.length - k)) : null, ris = have && sm > sp, fal = have && sm < sp;
+  if (cfg.mode === "and") return st > 0 && ris ? 1 : st < 0 && fal ? -1 : 0;
+  if (st !== 0) return st; // OR: the candle structure decides when it has a direction, otherwise the SMA direction does
+  return ris ? 1 : fal ? -1 : 0;
+}
+const barsOf = (c) => { const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], out = []; ts.forEach((t, i) => { if (q.close && q.close[i] != null && q.high[i] != null && q.low[i] != null) out.push({ t, h: q.high[i], l: q.low[i], c: q.close[i] }); }); return out; };
+const dayClose = (t) => Math.floor((t + 19800) / 86400) * 86400 - 19800 + 55800;
+const mkC = (bars, secs) => bars.map((b) => ({ h: b.h, l: b.l, c: b.c, e: Math.min(b.t + secs, dayClose(b.t)) }));
+const finC = (cs) => { const now = Date.now() / 1000; return cs.filter((x) => x.e <= now); };
+function aggC(bars, mins) { // 1m/5m/15m bars -> candles of `mins` minutes aligned to the 9:15 open
+  const out = []; let key = null;
+  bars.forEach((b) => {
+    const s = b.t + 19800, dy = Math.floor(s / 86400), bk = Math.floor(((s % 86400) - 33300) / (mins * 60)), k = dy * 1000 + bk;
+    if (k === key) { const o = out[out.length - 1]; o.h = Math.max(o.h, b.h); o.l = Math.min(o.l, b.l); o.c = b.c; }
+    else { out.push({ h: b.h, l: b.l, c: b.c, e: Math.min(dy * 86400 - 19800 + 33300 + bk * mins * 60 + mins * 60, dayClose(b.t)) }); key = k; }
+  });
+  return out;
 }
 function maTrend(cl, win, cfg) {
   const { type, len, px: pxRule } = cfg || { type: "sma", len: 10, px: true };
@@ -217,7 +264,7 @@ function maTrend(cl, win, cfg) {
   return t === 1 && px > ma ? 1 : t === -1 && px < ma ? -1 : 0; // price must be above the average for up, below for down
 }
 async function yahoo(sym, cfg) {
-  const mt = (c, x) => maTrend(c, x, cfg);
+  const ct = (cs, win) => candleTrend(finC(cs), cfg, win);
   const base = "https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + ".NS?";
   const get = async (q) => {
     try {
@@ -249,7 +296,8 @@ async function yahoo(sym, cfg) {
       };
       Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5) });
     }
-    out.t5 = mt(cl); out.t15 = mt(resample(ts, cl, 15)); out.t60 = mt(resample(ts, cl, 60)); out.t240 = mt(resample(ts, cl, 240));
+    const b5 = barsOf(c5);
+    out.t5 = ct(aggC(b5, 5)); out.t15 = ct(aggC(b5, 15)); out.t60 = ct(aggC(b5, 60)); out.t240 = ct(aggC(b5, 240));
     const tb = todayBars(c5);
     if (tb.length >= 3 && (tb[0].t + 19800) % 86400 === 33300 && tb[2].t + 300 <= Date.now() / 1000) { out.orbH = Math.max(...tb.slice(0, 3).map((x) => x.h)); out.orbL = Math.min(...tb.slice(0, 3).map((x) => x.l)); }
     const w5 = rvWin(c5, 300, [1, 3, 6, 12], 20);
@@ -258,12 +306,12 @@ async function yahoo(sym, cfg) {
       if (w5.r[1] == null) out.e5 = "no matching history (earlier sessions " + w5.nd + ", bar " + w5.bt + ")";
     } else out.e5 = "no completed 5-minute bar";
   } else if (c5) out.e5 = c5.err;
-  if (c1 && !c1.err) { const t1 = c1.timestamp || [], q1 = ((c1.indicators || {}).quote || [{}])[0], k1 = q1.close || []; out.t1 = mt(k1); out.t3 = mt(resample(t1, k1, 3)); const w1 = rvWin(c1, 60, [1, 3], 20); if (w1) { out.r1 = w1.r[1]; out.r3 = w1.r[3]; } }
+  if (c1 && !c1.err) { const b1 = barsOf(c1); out.t1 = ct(aggC(b1, 1)); out.t3 = ct(aggC(b1, 3)); const w1 = rvWin(c1, 60, [1, 3], 20); if (w1) { out.r1 = w1.r[1]; out.r3 = w1.r[3]; } }
   return Object.keys(out).some((k) => k !== "e5") ? out : null;
 }
 
 async function yhist(sym, cfg) {
-  const mt = (c, x) => maTrend(c, x, cfg);
+  const ct = (cs, win) => candleTrend(finC(cs), cfg, win);
   try {
     const r = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + ".NS?interval=1d&range=2y", { headers: { "User-Agent": UA, "Accept": "application/json" } });
     if (!r.ok) return null;
@@ -282,8 +330,8 @@ async function yhist(sym, cfg) {
       for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= tt) { p = pts[i]; break; }
       return (lp / p[1] - 1) * 100;
     };
-    const dc = pts.map((x) => x[1]);
-    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12), td: mt(dc), tm1: mt(dc, 21), tm3: mt(dc, 63), tm6: mt(dc, 126), tm12: mt(dc, 252) };
+    const dcs = mkC(barsOf(c[0]), 86400);
+    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12), td: ct(dcs), tm1: ct(dcs, 21), tm3: ct(dcs, 63), tm6: ct(dcs, 126), tm12: ct(dcs, 252) };
   } catch (e) { return null; }
 }
 
@@ -465,14 +513,13 @@ function rvAt(c, t) { // volume of the 15-minute candle starting at t vs the ave
   return cur != null && a.length >= 3 ? cur / (a.reduce((s, x) => s + x, 0) / a.length) : null;
 }
 async function dow(sym, c15, cfg) {
-  const mt = (c, x) => maTrend(c, x, cfg);
   const [d, h] = await Promise.all([ychart(sym, "interval=1d&range=1y"), ychart(sym, "interval=60m&range=1mo")]);
-  const pack = (c) => {
+  const pack = (c, secs) => {
     if (!c) return null;
-    const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], cl = (q.close || []).filter((x) => x != null), { H, L } = swings(q.high || [], q.low || [], ts, 3);
-    return { t: mt(cl), H: H.slice(-8), L: L.slice(-8) };
+    const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], { H, L } = swings(q.high || [], q.low || [], ts, 3);
+    return { t: candleTrend(finC(mkC(barsOf(c), secs)), cfg), H: H.slice(-8), L: L.slice(-8) };
   };
-  return { d: pack(d), h: pack(h), m: pack(c15) };
+  return { d: pack(d, 86400), h: pack(h, 3600), m: pack(c15, 900) };
 }
 function targets(dir, entry, sl, dw) {
   const risk = Math.abs(entry - sl), lv = [];
@@ -484,15 +531,13 @@ function targets(dir, entry, sl, dw) {
   return { src: "Risk:reward", t: [1, 2, 3].map((r) => ({ p: entry + dir * risk * r, rr: r })) };
 }
 async function checkOne(sym, dir, cfg) {
-  const mt = (c, x) => maTrend(c, x, cfg);
   const c = await ychart(sym, "interval=15m&range=55d");
   if (!c) return { err: "no Yahoo data" };
-  const ts = c.timestamp || [], cl = (((c.indicators || {}).quote || [{}])[0]).close || [];
   const o = orbSignal(todayBars(c), dir, 1), w = rvWin(c, 900, [1], 20); // strategy runs on 15-minute candles; opening range = first 15-minute candle
   const rv = o && o.sig ? rvAt(c, o.sig.a) : w ? w.r[1] : null, out = { rv, rd: w ? w.rd : null, orbH: o && o.orbH, orbL: o && o.orbL, sig: o && o.sig };
   if (o && o.sig && rv != null && rv >= 2) {
     const dw = await dow(sym, c, cfg);
-    out.tf = { m15: dw.m && dw.m.t, h1: dw.h && dw.h.t, h4: mt(resample(ts, cl, 240)), d1: dw.d && dw.d.t };
+    out.tf = { m15: dw.m && dw.m.t, h1: dw.h && dw.h.t, h4: candleTrend(finC(aggC(barsOf(c), 240)), cfg), d1: dw.d && dw.d.t };
     out.trendOk = [dw.m, dw.h, dw.d].every((p) => p && p.t === dir) && out.tf.h4 === dir;
     out.tg = targets(dir, o.sig.entry, o.sig.sl, dw);
   }

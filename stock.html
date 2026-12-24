@@ -63,8 +63,9 @@ tr.k td{font-weight:600}
 <div class="panel" id="news" style="display:none">Loading news&hellip;</div>
 <div class="links" id="lk"></div>
 <script>
-var __x=0;function tcfg(){try{var c=JSON.parse(localStorage.getItem("tcfg")||"{}");return{ma:c.ma=="ema"?"ema":"sma",len:Math.min(200,Math.max(2,parseInt(c.len)||10)),px:c.px===0?0:1}}catch(e){return{ma:"sma",len:10,px:1}}}
-function tq(){var c=tcfg();return"&ma="+c.ma+"&len="+c.len+"&px="+c.px}
+var __x=0;function tcfg(){try{var c=JSON.parse(localStorage.getItem("tcfg2")||"{}"),l=parseInt(c.len);return{len:isFinite(l)?Math.min(200,Math.max(0,l)):20,k:Math.min(20,Math.max(1,parseInt(c.k)||3)),mode:c.mode=="and"?"and":"or",win:c.win==10?10:20}}catch(e){return{len:20,k:3,mode:"or",win:20}}}
+function tq(){var c=tcfg();return"&len="+c.len+"&k="+c.k+"&mode="+c.mode+"&win="+c.win}
+function tsave(o){var c=tcfg();for(var x in o)c[x]=o[x];try{localStorage.setItem("tcfg2",JSON.stringify(c))}catch(e){}}
 var API="https://intraday-analysis.daksheshpatelin.workers.dev";
 var sym=(new URLSearchParams(location.search).get("sym")||"").toUpperCase(),E=encodeURIComponent(sym);
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
@@ -96,15 +97,15 @@ if(!m&&!it){$("tech").innerHTML="No data found for "+esc(sym)+". Check the symbo
 m=m||{};it=it||{};hs=hs||{};if(m.ltp!=null){LTP=m.ltp;prefill();drawLevels();calc()}
 var h=[];
 h.push(card("Price",[["Last price",m.ltp!=null?m.ltp.toFixed(2):"–"],["Previous close",m.pc!=null?m.pc.toFixed(2):"–"],["Today’s open",m.op!=null?m.op.toFixed(2):"–"],["Change from previous close",pc(m.chg)],["Change from open",pc(m.fo)],["Gap at open",pc(m.gap)]]));
-h.push(card("Trend: intraday and daily (Dow theory on your chosen moving average)",[["1m",trd(it.t1)],["3m",trd(it.t3)],["5m",trd(it.t5)],["15m",trd(it.t15)],["1H",trd(it.t60)],["4H",trd(it.t240)],["1D",trd(hs.td)]]));
-h.push(card("Trend: longer term (daily moving average)",[["1M",trd(hs.tm1)],["3M",trd(hs.tm3)],["6M",trd(hs.tm6)],["12M",trd(hs.tm12)]]));
+h.push(card("Trend: intraday and daily (Dow candle trend)",[["1m",trd(it.t1)],["3m",trd(it.t3)],["5m",trd(it.t5)],["15m",trd(it.t15)],["1H",trd(it.t60)],["4H",trd(it.t240)],["1D",trd(hs.td)]]));
+h.push(card("Trend: longer term (daily candles)",[["1M",trd(hs.tm1)],["3M",trd(hs.tm3)],["6M",trd(hs.tm6)],["12M",trd(hs.tm12)]]));
 var df=m.vol>0&&it.yv?(it.yv/m.vol-1)*100:null;
 h.push(card("Volume",[["NSE volume",m.vol!=null?k(m.vol):"–"],["Yahoo volume",it.yv?k(it.yv):"–"],["Yahoo vs NSE",df==null?"–":'<span class="'+(Math.abs(df)>10?"dn":"")+'">'+(df>0?"+":"")+df.toFixed(0)+"%</span>"]]));
 h.push(card("Relative volume (vs earlier sessions)",[["RVol 1m",rv(it.r1)],["RVol 3m",rv(it.r3)],["RVol 5m",rv(it.r5)],["RVol 15m",rv(it.r15)],["RVol 30m",rv(it.r30)],["RVol 1H",rv(it.r60)],["RVol 4H",rv(it.r4)],["RVol day (cumulative)",rv(it.rd)]]));
 var sig="–";if(m.oic!=null&&m.chg!=null){var u=m.chg>=0,o=m.oic>=0;sig=u&&o?'<span class="up">Long buildup</span>':!u&&o?'<span class="dn">Short buildup</span>':u?'<span class="up">Short covering</span>':'<span class="dn">Long unwinding</span>'}
 h.push(card("Open interest",[["F&amp;O stock",m.fno?"Yes":"No"],["Open interest",m.oi!=null?k(m.oi):"–"],["OI change",pc(m.oic)],["OI signal",sig]]));
 h.push(card("About this stock",[["Industry",esc(m.sec||"–")],["In indices",esc((m.ix||[]).join(", ")||"–")]]));
-$("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style="margin:10px 0 0">Price, change, volume and OI are NSE data'+(m.eod?" from the last session (this stock has no live feed)":"")+". Trends and RVol come from Yahoo, about 15 min behind"+(it.asof?", as of "+tm(it.asof):"")+(it.rb?"; RVol 5m to day use the bar ending "+tm(it.rb):"")+". Trend: higher highs and higher lows of the moving average (set in Trend settings on the scanner page, SMA 10 by default) with price above it = up, lower highs and lows with price below it = down, anything else = sideways; 1M to 12M look at the daily average over that period. Refreshes every minute.</p>"}
+$("tech").innerHTML='<div class="cards">'+h.join("")+'</div><p class="mu" style="margin:10px 0 0">Price, change, volume and OI are NSE data'+(m.eod?" from the last session (this stock has no live feed)":"")+". Trends and RVol come from Yahoo, about 15 min behind"+(it.asof?", as of "+tm(it.asof):"")+(it.rb?"; RVol 5m to day use the bar ending "+tm(it.rb):"")+". Trend: higher highs and higher lows of the candles = up, lower highs and lower lows = down; if the candles have no direction, a rising or falling SMA decides (set in Trend settings on the scanner page). 1M to 12M look at the last 21, 63, 126 and 252 daily candles. Refreshes every minute.</p>"}
 catch(e){$("tech").innerHTML="Could not load technical data ("+esc(e.message)+")."}
 busy=false}
 
