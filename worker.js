@@ -236,16 +236,23 @@ function candleTrend(cs, cfg, win) {
   if (st !== 0) return st; // OR: the candle structure decides when it has a direction, otherwise the SMA direction does
   return ris ? 1 : fal ? -1 : 0;
 }
-const barsOf = (c) => { const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], out = []; ts.forEach((t, i) => { if (q.close && q.close[i] != null && q.high[i] != null && q.low[i] != null) out.push({ t, h: q.high[i], l: q.low[i], c: q.close[i] }); }); return out; };
+const barsOf = (c) => { const ts = c.timestamp || [], q = ((c.indicators || {}).quote || [{}])[0], out = []; ts.forEach((t, i) => { if (q.close && q.close[i] != null && q.high[i] != null && q.low[i] != null) out.push({ t, o: q.open && q.open[i] != null ? q.open[i] : q.close[i], h: q.high[i], l: q.low[i], c: q.close[i] }); }); return out; };
 const dayClose = (t) => Math.floor((t + 19800) / 86400) * 86400 - 19800 + 55800;
-const mkC = (bars, secs) => bars.map((b) => ({ h: b.h, l: b.l, c: b.c, e: Math.min(b.t + secs, dayClose(b.t)) }));
+const mkC = (bars, secs) => bars.map((b) => ({ o: b.o, h: b.h, l: b.l, c: b.c, e: Math.min(b.t + secs, dayClose(b.t)) }));
+function streakOf(cs, intraday) { // consecutive green (+) or red (-) candles ending at the last finished candle
+  if (!cs.length) return null;
+  const dayOf = (x) => Math.floor((x.e - 1 + 19800) / 86400), last = cs[cs.length - 1], arr = intraday ? cs.filter((x) => dayOf(x) === dayOf(last)) : cs;
+  let n = 0, dir = 0;
+  for (let i = arr.length - 1; i >= 0; i--) { const d = arr[i].c > arr[i].o ? 1 : arr[i].c < arr[i].o ? -1 : 0; if (!d) break; if (!dir) dir = d; if (d !== dir) break; n++; }
+  return dir * n;
+}
 const finC = (cs) => { const now = Date.now() / 1000; return cs.filter((x) => x.e <= now); };
 function aggC(bars, mins) { // 1m/5m/15m bars -> candles of `mins` minutes aligned to the 9:15 open
   const out = []; let key = null;
   bars.forEach((b) => {
     const s = b.t + 19800, dy = Math.floor(s / 86400), bk = Math.floor(((s % 86400) - 33300) / (mins * 60)), k = dy * 1000 + bk;
     if (k === key) { const o = out[out.length - 1]; o.h = Math.max(o.h, b.h); o.l = Math.min(o.l, b.l); o.c = b.c; }
-    else { out.push({ h: b.h, l: b.l, c: b.c, e: Math.min(dy * 86400 - 19800 + 33300 + bk * mins * 60 + mins * 60, dayClose(b.t)) }); key = k; }
+    else { out.push({ o: b.o, h: b.h, l: b.l, c: b.c, e: Math.min(dy * 86400 - 19800 + 33300 + bk * mins * 60 + mins * 60, dayClose(b.t)) }); key = k; }
   });
   return out;
 }
@@ -297,7 +304,7 @@ async function yahoo(sym, cfg) {
       Object.assign(out, { asof: lt, yv, h3: back(180), h1: back(60), m15: back(15), m5: back(5) });
     }
     const b5 = barsOf(c5);
-    out.t5 = ct(aggC(b5, 5)); out.t15 = ct(aggC(b5, 15)); out.t60 = ct(aggC(b5, 60)); out.t240 = ct(aggC(b5, 240));
+    out.t5 = ct(aggC(b5, 5)); out.t15 = ct(aggC(b5, 15)); out.s15 = streakOf(finC(aggC(b5, 15)), true); out.t60 = ct(aggC(b5, 60)); out.t240 = ct(aggC(b5, 240));
     const tb = todayBars(c5);
     if (tb.length >= 3 && (tb[0].t + 19800) % 86400 === 33300 && tb[2].t + 300 <= Date.now() / 1000) { out.orbH = Math.max(...tb.slice(0, 3).map((x) => x.h)); out.orbL = Math.min(...tb.slice(0, 3).map((x) => x.l)); }
     const w5 = rvWin(c5, 300, [1, 3, 6, 12], 20);
@@ -331,7 +338,7 @@ async function yhist(sym, cfg) {
       return (lp / p[1] - 1) * 100;
     };
     const dcs = mkC(barsOf(c[0]), 86400);
-    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12), td: ct(dcs), tm1: ct(dcs, 21), tm3: ct(dcs, 63), tm6: ct(dcs, 126), tm12: ct(dcs, 252) };
+    return { m1: back(1), m3: back(3), m6: back(6), m12: back(12), td: ct(dcs), sd: streakOf(finC(dcs), false), tm1: ct(dcs, 21), tm3: ct(dcs, 63), tm6: ct(dcs, 126), tm12: ct(dcs, 252) };
   } catch (e) { return null; }
 }
 
